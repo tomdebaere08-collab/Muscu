@@ -1,6 +1,6 @@
 'use strict';
 {
-const VERSION = '5 (pluie)';
+const VERSION = '6 (fonds animés)';
 // ============================================================
 //  Données de base : muscles, exercices, programmes
 // ============================================================
@@ -132,7 +132,8 @@ function load() {
   d.encours = d.encours || null;
   d.ia = d.ia || {};
   d.profil = Object.assign({ prenom: '', objectif: 'muscle', niveau: 'intermediaire', materiel: 'salle', priorites: [], zones: [], poidsCible: null, ok: false }, d.profil || {});
-  d.ui = Object.assign({ pluie: true }, d.ui || {});
+  d.ui = Object.assign({ fond: 'pluie', intensite: 1, sombre: 0.35, pluieSur: false }, d.ui || {});
+  if (d.ui.pluie === false && !d.ui.migre) { d.ui.fond = 'calme'; } d.ui.migre = 1;
   d.sante = d.sante || {};
   d.chat = d.chat || { msgs: [], contexte: null };
   return d;
@@ -960,7 +961,7 @@ function vueReglages() {
   return `<div class="hello">Préférences</div><h1>Réglages</h1>
   <h2>MON PROFIL</h2><div class="card"><div class="row"><div class="sp"><div class="b">${esc(pf.prenom || 'Sans prénom')}</div><div class="small mute">${OBJECTIFS[pf.objectif][2]} ${OBJECTIFS[pf.objectif][0]} · ${NIVEAUX[pf.niveau][0]} · ${pf.materiel === 'maison' ? 'Maison' : 'Salle'}</div>
   ${pf.priorites.length ? `<div class="small mute">Priorités : ${pf.priorites.map(m => MUSCLES[m].replace(' (grand dorsal)', '')).join(', ')}</div>` : ''}${pf.zones.length ? `<div class="small mute">Zones sensibles : ${pf.zones.map(z => ZONES[z][0]).join(', ')}</div>` : ''}</div><button class="pill" data-a="profil">Modifier</button></div></div>
-  <h2>AMBIANCE</h2><div class="card"><label class="row"><span class="sp">Pluie animée en fond</span><input type="checkbox" data-a="pluie" ${db.ui.pluie ? 'checked' : ''} style="width:24px;height:24px;accent-color:#a855f7"></label></div>
+  <h2>AMBIANCE</h2><div class="card"><button class="row" style="width:100%;text-align:left" data-a="fond"><span class="apercuFond" style="background:${(SCENES[db.ui.fond].ciel) || 'linear-gradient(135deg,#2a2440,#15121f)'}"></span><span class="sp"><b>Fond d'écran</b><span class="small mute" style="display:block">${SCENES[db.ui.fond].nom}</span></span><span class="mute">›</span></button></div>
   <h2>PROGRAMME</h2><div class="card"><div class="seg"><button data-a="prog" data-v="3" class="${r.n === 3 ? 'on' : ''}">3 séances</button><button data-a="prog" data-v="4" class="${r.n === 4 ? 'on' : ''}">4 séances</button></div>
   <p class="small mute" style="margin-top:0">${r.n === 3 ? 'Full body 3×/semaine : chaque muscle est travaillé 3 fois. Idéal pour progresser vite avec un emploi du temps chargé.' : 'Haut / Bas 4×/semaine : plus de volume par séance, chaque muscle est travaillé 2 fois par semaine.'}</p>
   ${PROGS[r.n].map(planSeance).map(p => `<details><summary>${p.nom}</summary><div class="list small">${p.ex.map(([id, n]) => `<div class="row"><span class="sp">${EX[id].nom}</span><span class="mute">${n} × ${EX[id].min}–${EX[id].max}</span></div>`).join('')}</div></details>`).join('')}</div>
@@ -1134,6 +1135,13 @@ document.addEventListener('click', async ev => {
       setTimeout(() => URL.revokeObjectURL(url), 60000); break;
     }
     case 'profil': state.etape = 0; modalProfil(); break;
+    case 'fond': modalFond(); break;
+    case 'fondSet': {
+      const sc = SCENES[v];
+      if (sc.perso && !(db.ui.medias || {})[sc.perso]) { const inp = $('#fondFichier'); inp.accept = sc.perso + '/*'; inp.click(); break; }
+      db.ui.fond = v; save(); Fond.appliquer(); modalFond(); render(); break;
+    }
+    case 'fondChoisir': { const inp = $('#fondFichier'); inp.accept = v + '/*'; inp.click(); break; }
     case 'pfSet': { const [k2, v2] = v.split(':'); db.profil[k2] = v2; save(); modalProfil(); break; }
     case 'pfTog': { const [k2, v2] = v.split(':'), l = db.profil[k2]; db.profil[k2] = l.includes(v2) ? l.filter(x => x !== v2) : [...l, v2]; save(); modalProfil(); break; }
     case 'pfN': db.reglages.n = +v; db.reglages.jours = JOURS_DEFAUT[+v].slice(); save(); modalProfil(); break;
@@ -1161,7 +1169,13 @@ document.addEventListener('change', ev => {
   if (a === 'poids') { const x = parseFloat(String(t.value).replace(',', '.')); db.encours.ex[+t.dataset.i].sets[+t.dataset.j].p = x >= 0 ? x : 0; save(); }
   else if (a === 'exo') { state.exo = t.value; render(); }
   else if (a === 'santeExport') { db.sante.export = t.checked; save(); }
-  else if (a === 'pluie') { db.ui.pluie = t.checked; save(); Pluie.maj(); }
+  else if (a === 'pluieSur') { db.ui.pluieSur = t.checked; save(); Fond.appliquer(); modalFond(); }
+  else if (a === 'fondFichier' && t.files[0]) {
+    const f = t.files[0], type = f.type.startsWith('video') ? 'video' : 'image';
+    if (f.size > 150e6) { toast('Fichier trop lourd (max 150 Mo)'); return; }
+    Media.set(type, f).then(() => { db.ui.medias = Object.assign(db.ui.medias || {}, { [type]: 1 }); if (Fond.url[type]) { URL.revokeObjectURL(Fond.url[type]); delete Fond.url[type]; } db.ui.fond = type; save(); Fond.appliquer(); modalFond(); render(); toast(type === 'video' ? 'Vidéo en fond 🎬' : 'Image en fond 🖼️'); })
+      .catch(() => toast("Impossible d'enregistrer ce fichier"));
+  }
   else if (a === 'heure' && t.value) { db.reglages.heure = t.value; save(); render(); }
   else if (a === 'duree') { db.reglages.duree = Math.max(15, Math.min(240, parseInt(t.value) || 75)); save(); }
   else if (a === 'import' && t.files[0]) {
@@ -1173,67 +1187,196 @@ document.addEventListener('change', ev => {
   }
 });
 document.addEventListener('submit', ev => { ev.preventDefault(); if (ev.target.classList.contains('ask')) { const inp = $('#chatIn'); const q = inp.value; inp.value = ''; demanderCoach(q); } });
-document.addEventListener('input', ev => { if (ev.target.id === 'rechExo') $('#listeExos').innerHTML = listeExos(ev.target.value); });
+document.addEventListener('input', ev => {
+  if (ev.target.dataset.a === 'fondInt') { db.ui.intensite = +ev.target.value; save(); clearTimeout(Fond.tInt); Fond.tInt = setTimeout(() => Fond.appliquer(), 150); return; }
+  if (ev.target.dataset.a === 'fondSombre') { db.ui.sombre = +ev.target.value; save(); Fond.bg.style.setProperty('--sombre', SCENES[db.ui.fond].perso ? db.ui.sombre : db.ui.sombre * .6); return; } if (ev.target.id === 'rechExo') $('#listeExos').innerHTML = listeExos(ev.target.value); });
 
 // ============================================================
-//  Fond : pluie douce
+//  Fonds d'écran animés (façon Wallpaper Engine) + image / vidéo perso
 // ============================================================
-const Pluie = {
-  on: false, gouttes: [], raf: 0, last: 0,
+const rnd = (a, b) => a + Math.random() * (b - a);
+const SCENES = {
+  pluie: { nom: 'Pluie douce', ciel: 'linear-gradient(180deg,#221a3f 0%,#171330 38%,#0f0c1f 70%,#0a0914 100%)', c: ['#4c2a8a', '#2b3a8a', '#7a3fb8'], lune: 'rgba(196,160,255,.32)', vitres: 1, dens: 7000 },
+  orage: { nom: 'Orage lointain', ciel: 'linear-gradient(180deg,#1b1d33 0%,#14152a 45%,#0b0b16 100%)', c: ['#3a3f7a', '#272b5c', '#5b4a9a'], lune: 'rgba(150,170,255,.18)', vitres: 1, dens: 5000 },
+  neige: { nom: 'Neige', ciel: 'linear-gradient(180deg,#1d2546 0%,#161c38 45%,#0d1124 100%)', c: ['#2d4a8a', '#3a3a8a', '#6a5ab8'], lune: 'rgba(190,210,255,.28)', dens: 9000 },
+  etoiles: { nom: 'Nuit étoilée', ciel: 'linear-gradient(180deg,#0f1030 0%,#14113a 50%,#0a0918 100%)', c: ['#3b2a8a', '#1f2f6a', '#5a2f8a'], lune: 'rgba(220,210,255,.25)', dens: 2500 },
+  aurore: { nom: 'Aurore boréale', ciel: 'linear-gradient(180deg,#081a24 0%,#0c1630 50%,#080b18 100%)', c: ['#1d5a6a', '#2b2f7a', '#4a2a7a'], lune: 'rgba(120,255,210,.12)', dens: 3000 },
+  lucioles: { nom: 'Lucioles', ciel: 'linear-gradient(180deg,#141a2a 0%,#10192a 45%,#0a0f14 100%)', c: ['#2a4a3a', '#2a2f5a', '#4a3a6a'], lune: 'rgba(255,230,150,.14)', dens: 22000 },
+  sakura: { nom: 'Sakura', ciel: 'linear-gradient(180deg,#3a1f3f 0%,#2a1736 45%,#140c1c 100%)', c: ['#8a3a6a', '#5a2a7a', '#b8577a'], lune: 'rgba(255,180,220,.3)', dens: 16000 },
+  calme: { nom: 'Calme (fixe)', ciel: 'linear-gradient(180deg,#221a3f 0%,#171330 45%,#0a0914 100%)', c: ['#4c2a8a', '#2b3a8a', '#7a3fb8'], lune: 'rgba(196,160,255,.3)', fixe: 1 },
+  image: { nom: 'Mon image', perso: 'image' },
+  video: { nom: 'Ma vidéo', perso: 'video' },
+};
+// Stockage des médias perso (IndexedDB : supporte les grosses vidéos)
+const Media = {
+  db() { return new Promise((ok, ko) => { const q = indexedDB.open('muscu-media', 1); q.onupgradeneeded = () => q.result.createObjectStore('m'); q.onsuccess = () => ok(q.result); q.onerror = () => ko(q.error); }); },
+  async set(k, v) { const d = await this.db(); return new Promise((ok, ko) => { const t = d.transaction('m', 'readwrite'); t.objectStore('m').put(v, k); t.oncomplete = ok; t.onerror = () => ko(t.error); }); },
+  async get(k) { const d = await this.db(); return new Promise((ok, ko) => { const q = d.transaction('m').objectStore('m').get(k); q.onsuccess = () => ok(q.result); q.onerror = () => ko(q.error); }); },
+};
+const Fond = {
+  on: false, raf: 0, last: 0, p: [], flash: 0, prochainEclair: 0, filante: null, url: {},
   init() {
-    this.c = $('#rain'); this.x = this.c.getContext('2d');
-    addEventListener('resize', () => this.taille());
-    document.addEventListener('visibilitychange', () => this.maj());
-    this.taille(); this.vitres(); this.maj();
+    this.bg = $('#bg'); this.c = $('#rain'); this.x = this.c.getContext('2d');
+    addEventListener('resize', () => this.appliquer());
+    document.addEventListener('visibilitychange', () => this.boucle());
+    this.appliquer();
   },
-  taille() {
+  get sc() { return SCENES[db.ui.fond] || SCENES.pluie; },
+  // la scène animée qui tourne (pour une image ou vidéo perso : pluie si on l'a demandée)
+  get anim() { const s = this.sc; return s.perso ? (db.ui.pluieSur ? 'pluie' : null) : (s.fixe ? null : db.ui.fond); },
+  async appliquer() {
+    const s = this.sc, base = s.perso ? SCENES.pluie : s, st = this.bg.style;
+    st.background = base.ciel;
+    st.setProperty('--c1', base.c[0]); st.setProperty('--c2', base.c[1]); st.setProperty('--c3', base.c[2]); st.setProperty('--lune', base.lune);
+    st.setProperty('--sombre', s.perso ? db.ui.sombre : db.ui.sombre * 0.6);
+    this.bg.classList.toggle('perso', !!s.perso);
+    const img = $('#bgImg'), vid = $('#bgVid');
+    img.hidden = s.perso !== 'image'; vid.hidden = s.perso !== 'video';
+    if (s.perso) {
+      try {
+        const f = await Media.get(s.perso);
+        if (f) {
+          if (!this.url[s.perso]) this.url[s.perso] = URL.createObjectURL(f);
+          if (s.perso === 'image') img.src = this.url.image; else { if (vid.src !== this.url.video) vid.src = this.url.video; vid.play().catch(() => { }); }
+        }
+      } catch (e) { }
+    } else { vid.pause(); }
     const dpr = Math.min(2, devicePixelRatio || 1);
     this.W = innerWidth; this.H = innerHeight;
-    this.c.width = this.W * dpr; this.c.height = this.H * dpr;
-    this.x.setTransform(dpr, 0, 0, dpr, 0, 0);
-    this.gouttes = Array.from({ length: Math.round(this.W * this.H / 7000) }, () => this.goutte(true));
+    this.c.width = this.W * dpr; this.c.height = this.H * dpr; this.x.setTransform(dpr, 0, 0, dpr, 0, 0);
+    this.vitres(this.anim === 'pluie' || this.anim === 'orage');
+    this.c.style.filter = this.anim === 'aurore' ? 'blur(5px)' : '';
+    this.creer();
+    this.x.clearRect(0, 0, this.W, this.H);
+    if (this.anim) this.dessiner(performance.now()); // première image même sans animation
+    this.boucle();
   },
-  goutte(init) {
-    const z = Math.random();
-    return { x: Math.random() * this.W * 1.3 - this.W * 0.15, y: init ? Math.random() * this.H : -30 - Math.random() * 200, l: 10 + z * 22, v: 5 + z * 10, o: 0.05 + z * 0.2, w: 0.5 + z * 0.9 };
+  creer() {
+    const a = this.anim; this.p = [];
+    if (!a) return;
+    const n = Math.round(this.W * this.H / SCENES[a].dens * db.ui.intensite);
+    for (let i = 0; i < n; i++) this.p.push(this.nouveau(a, true));
+    if (a === 'aurore') this.etoiles = Array.from({ length: 70 }, () => ({ x: rnd(0, this.W), y: rnd(0, this.H * .6), r: rnd(1, 2.2), ph: rnd(0, 6) }));
   },
-  vitres() { // gouttes posées sur la vitre (dessinées une fois)
+  nouveau(a, init) {
+    const W = this.W, H = this.H, z = Math.random();
+    if (a === 'pluie' || a === 'orage') return { x: rnd(-.15, 1.15) * W, y: init ? rnd(0, H) : rnd(-230, -30), l: 10 + z * 22, v: (5 + z * 10) * (a === 'orage' ? 1.4 : 1), o: .05 + z * .2, w: .5 + z * .9 };
+    if (a === 'neige') return { x: rnd(0, W), y: init ? rnd(0, H) : rnd(-40, -5), r: .8 + z * 2.8, v: .4 + z * 1.2, ph: rnd(0, 6), o: .35 + z * .55 };
+    if (a === 'etoiles') return { x: rnd(0, W), y: rnd(0, H), r: rnd(.3, 1.4), ph: rnd(0, 6), sp: rnd(.6, 2), o: rnd(.3, .95) };
+    if (a === 'lucioles') return { x: rnd(0, W), y: rnd(H * .2, H), vx: rnd(-.3, .3), vy: rnd(-.3, .3), r: rnd(1.2, 2.6), ph: rnd(0, 6), h: Math.random() < .7 ? '255,226,140' : '206,170,255' };
+    if (a === 'sakura') return { x: rnd(-.1, 1.1) * W, y: init ? rnd(0, H) : rnd(-60, -10), s: 3 + z * 5, v: .5 + z * 1.2, ph: rnd(0, 6), rot: rnd(0, 6), vr: rnd(-.03, .03), o: .5 + z * .45 };
+    return { x: rnd(0, W), y: rnd(0, H) }; // aurore : non utilisé
+  },
+  vitres(oui) {
     const c = $('#glass'), x = c.getContext('2d'), dpr = Math.min(2, devicePixelRatio || 1), W = innerWidth, H = innerHeight;
     c.width = W * dpr; c.height = H * dpr; x.setTransform(dpr, 0, 0, dpr, 0, 0);
-    for (let i = 0; i < Math.round(W * H / 9000); i++) {
-      const gx = Math.random() * W, gy = Math.random() * H, r = 1 + Math.random() ** 3 * 5;
+    if (!oui) return;
+    for (let i = 0; i < Math.round(W * H / 9000 * db.ui.intensite); i++) {
+      const gx = rnd(0, W), gy = rnd(0, H), r = 1 + Math.random() ** 3 * 5;
       const g = x.createRadialGradient(gx - r * .3, gy - r * .3, 0, gx, gy, r);
       g.addColorStop(0, 'rgba(255,255,255,.35)'); g.addColorStop(.6, 'rgba(200,180,255,.08)'); g.addColorStop(1, 'rgba(0,0,0,0)');
       x.fillStyle = g; x.beginPath(); x.ellipse(gx, gy, r, r * 1.15, 0, 0, Math.PI * 2); x.fill();
     }
   },
-  maj() {
-    const doit = db.ui.pluie && document.visibilityState === 'visible' && !matchMedia('(prefers-reduced-motion: reduce)').matches;
-    document.body.classList.toggle('sans-pluie', !db.ui.pluie);
+  boucle() {
+    const doit = !!this.anim && document.visibilityState === 'visible' && !matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (doit && !this.on) { this.on = true; this.raf = requestAnimationFrame(t => this.frame(t)); }
-    if (!doit) { this.on = false; cancelAnimationFrame(this.raf); if (!db.ui.pluie) this.x.clearRect(0, 0, this.W, this.H); }
+    if (!doit) { this.on = false; cancelAnimationFrame(this.raf); }
+    const vid = $('#bgVid');
+    if (vid && this.sc.perso === 'video') { if (document.visibilityState === 'visible') vid.play().catch(() => { }); else vid.pause(); }
   },
   frame(t) {
     if (!this.on) return;
     this.raf = requestAnimationFrame(tt => this.frame(tt));
-    if (t - this.last < 30) return; // ~30 i/s : doux pour la batterie
-    this.last = t;
-    const x = this.x, vent = 0.16; x.clearRect(0, 0, this.W, this.H); x.lineCap = 'round';
-    for (const d of this.gouttes) {
-      x.strokeStyle = `rgba(214,200,255,${d.o})`; x.lineWidth = d.w;
-      x.beginPath(); x.moveTo(d.x, d.y); x.lineTo(d.x + d.l * vent, d.y + d.l); x.stroke();
-      d.y += d.v * 1.6; d.x += d.v * 1.6 * vent;
-      if (d.y > this.H + 20) Object.assign(d, this.goutte(false));
+    if (t - this.last < 30) return; // ~30 images/s : doux pour la batterie
+    this.last = t; this.dessiner(t);
+  },
+  dessiner(t) {
+    const a = this.anim, x = this.x, W = this.W, H = this.H;
+    x.clearRect(0, 0, W, H);
+    if (a === 'pluie' || a === 'orage') {
+      const vent = a === 'orage' ? .26 : .16; x.lineCap = 'round';
+      for (const d of this.p) {
+        x.strokeStyle = `rgba(214,200,255,${d.o})`; x.lineWidth = d.w;
+        x.beginPath(); x.moveTo(d.x, d.y); x.lineTo(d.x + d.l * vent, d.y + d.l); x.stroke();
+        d.y += d.v * 1.6; d.x += d.v * 1.6 * vent;
+        if (d.y > H + 20) Object.assign(d, this.nouveau(a, false));
+      }
+      if (a === 'orage') {
+        if (t > this.prochainEclair) { this.flash = 1; this.prochainEclair = t + rnd(5000, 13000); }
+        if (this.flash > 0.01) { x.fillStyle = `rgba(200,205,255,${this.flash * .28})`; x.fillRect(0, 0, W, H); this.flash *= Math.random() < .15 ? 1.6 : .82; this.flash = Math.min(this.flash, 1); }
+      }
+    } else if (a === 'neige') {
+      for (const d of this.p) {
+        x.fillStyle = `rgba(240,244,255,${d.o})`; x.beginPath(); x.arc(d.x, d.y, d.r, 0, 7); x.fill();
+        d.y += d.v; d.x += Math.sin(t / 1400 + d.ph) * .45;
+        if (d.y > H + 10) Object.assign(d, this.nouveau(a, false));
+      }
+    } else if (a === 'etoiles') {
+      for (const d of this.p) { x.fillStyle = `rgba(235,230,255,${d.o * (.55 + .45 * Math.sin(t / 1000 * d.sp + d.ph))})`; x.beginPath(); x.arc(d.x, d.y, d.r, 0, 7); x.fill(); }
+      if (!this.filante && Math.random() < .006) this.filante = { x: rnd(.1, .9) * W, y: rnd(0, .4) * H, v: rnd(9, 14), vie: 1 };
+      const f = this.filante;
+      if (f) {
+        const g = x.createLinearGradient(f.x, f.y, f.x - 90, f.y - 45); g.addColorStop(0, `rgba(255,255,255,${f.vie})`); g.addColorStop(1, 'rgba(255,255,255,0)');
+        x.strokeStyle = g; x.lineWidth = 1.6; x.beginPath(); x.moveTo(f.x, f.y); x.lineTo(f.x - 90, f.y - 45); x.stroke();
+        f.x += f.v; f.y += f.v / 2; f.vie -= .03; if (f.vie <= 0) this.filante = null;
+      }
+    } else if (a === 'aurore') {
+      for (const e of this.etoiles) { x.fillStyle = `rgba(230,240,255,${.35 + .35 * Math.sin(t / 900 + e.ph)})`; x.beginPath(); x.arc(e.x, e.y, e.r, 0, 7); x.fill(); }
+      x.globalCompositeOperation = 'lighter';
+      const rubans = [['90,255,190', .22, 0], ['150,110,255', .2, 2], ['80,200,255', .14, 4]];
+      for (const [col, al, dec] of rubans) {
+        const base = H * (.18 + dec * .03), A = H * .06 * db.ui.intensite;
+        for (let xx = 0; xx <= W; xx += 4) {
+          const y = base + Math.sin(xx / 170 + t / 2600 + dec) * A + Math.sin(xx / 61 - t / 1700 + dec) * A * .35;
+          const g = x.createLinearGradient(0, y - 10, 0, y + H * .22);
+          g.addColorStop(0, `rgba(${col},0)`); g.addColorStop(.12, `rgba(${col},${al})`); g.addColorStop(1, `rgba(${col},0)`);
+          x.fillStyle = g; x.fillRect(xx, y - 10, 5, H * .22 + 10);
+        }
+      }
+      x.globalCompositeOperation = 'source-over';
+    } else if (a === 'lucioles') {
+      for (const d of this.p) {
+        const al = .25 + .75 * Math.max(0, Math.sin(t / 900 + d.ph));
+        const g = x.createRadialGradient(d.x, d.y, 0, d.x, d.y, d.r * 6);
+        g.addColorStop(0, `rgba(${d.h},${al})`); g.addColorStop(.25, `rgba(${d.h},${al * .35})`); g.addColorStop(1, `rgba(${d.h},0)`);
+        x.fillStyle = g; x.beginPath(); x.arc(d.x, d.y, d.r * 6, 0, 7); x.fill();
+        d.vx += rnd(-.05, .05); d.vy += rnd(-.05, .05); d.vx *= .98; d.vy *= .98; d.x += d.vx; d.y += d.vy;
+        if (d.x < -20) d.x = W + 20; if (d.x > W + 20) d.x = -20; if (d.y < -20) d.y = H + 20; if (d.y > H + 20) d.y = -20;
+      }
+    } else if (a === 'sakura') {
+      for (const d of this.p) {
+        x.save(); x.translate(d.x, d.y); x.rotate(d.rot); x.scale(1, .55 + .45 * Math.sin(t / 500 + d.ph));
+        x.fillStyle = `rgba(255,${180 + Math.round(d.o * 30)},215,${d.o})`;
+        x.beginPath(); x.ellipse(0, 0, d.s, d.s * .62, 0, 0, 7); x.fill(); x.restore();
+        d.y += d.v; d.x += Math.sin(t / 1300 + d.ph) * .7 + .25; d.rot += d.vr;
+        if (d.y > H + 20) Object.assign(d, this.nouveau(a, false));
+      }
     }
   },
 };
+// Choix du fond (fenêtre)
+function modalFond() {
+  const u = db.ui, tuile = ([k, s]) => {
+    const fondT = s.perso ? 'linear-gradient(135deg,#2a2440,#15121f)' : s.ciel;
+    return `<button class="tuile ${u.fond === k ? 'on' : ''}" data-a="fondSet" data-v="${k}" style="background:${fondT}"><span class="tv tv-${k}"></span><b>${s.nom}</b>${s.perso ? `<span class="small mute">${s.perso === 'image' ? 'Photo de ta galerie' : 'Vidéo en boucle'}</span>` : ''}</button>`;
+  };
+  modal(`<div class="row"><div class="sp"><div class="kicker">AMBIANCE</div><div class="big">Fond d'écran</div></div><button class="pill" data-a="fermerModal">Fermer</button></div>
+  <div class="tuiles">${Object.entries(SCENES).map(tuile).join('')}</div>
+  <input type="file" id="fondFichier" accept="image/*,video/*" hidden data-a="fondFichier">
+  ${SCENES[u.fond].perso ? `<button class="btn sec" style="margin-top:12px" data-a="fondChoisir" data-v="${SCENES[u.fond].perso}">Changer ${SCENES[u.fond].perso === 'image' ? "d'image" : 'de vidéo'}</button>
+  <label class="row" style="margin-top:12px"><span class="sp">Ajouter la pluie par-dessus</span><input type="checkbox" data-a="pluieSur" ${u.pluieSur ? 'checked' : ''} style="width:24px;height:24px;accent-color:#a855f7"></label>` : ''}
+  ${!SCENES[u.fond].fixe && !(SCENES[u.fond].perso && !u.pluieSur) ? `<label class="small mute" style="display:block;margin-top:14px" for="fInt">Intensité de l'animation</label><input type="range" id="fInt" min="0.3" max="2" step="0.1" value="${u.intensite}" data-a="fondInt">` : ''}
+  <label class="small mute" style="display:block;margin-top:10px" for="fSom">Assombrir (lisibilité)</label><input type="range" id="fSom" min="0" max="0.85" step="0.05" value="${u.sombre}" data-a="fondSombre">
+  <p class="small mute">Astuce : une vidéo courte (10–30 s) et légère tourne mieux. Elle reste sur ton téléphone.</p>`);
+}
 
 // ============================================================
 //  Démarrage
 // ============================================================
 if (db.encours) state.tab = 'seance';
 render();
-Pluie.init();
+Fond.init();
 if (!db.profil.ok) { state.etape = 0; setTimeout(modalProfil, 300); }
 SP.callback();
 if (SP.connecte()) SP.maj();
