@@ -43,6 +43,14 @@ const LIB = [
   ['crunch_poulie', 'Crunch à la poulie', ['abdos'], [], 10, 15, 2.5, 0],
   ['releve_jambes', 'Relevé de jambes suspendu', ['abdos'], [], 8, 15, 0, 0],
   ['gainage_roue', 'Roue abdominale', ['abdos'], ['lombaires'], 8, 15, 0, 0],
+  ['dc_halteres', 'Développé couché haltères', ['pectoraux'], ['triceps', 'epaules'], 8, 12, 2, 1],
+  ['goblet_squat', 'Goblet squat', ['quadriceps', 'fessiers'], ['abdos'], 8, 15, 2, 1],
+  ['sdt_halteres', 'Soulevé de terre roumain haltères', ['ischios', 'fessiers'], ['lombaires'], 8, 12, 2, 1],
+  ['ext_triceps_haltere', 'Extension triceps haltère', ['triceps'], [], 10, 15, 1, 0],
+  ['oiseau', 'Oiseau haltères', ['epaules', 'trapezes'], [], 12, 15, 1, 0],
+  ['ecarte_halteres', 'Écarté haltères', ['pectoraux'], [], 10, 15, 1, 0],
+  ['crunch_sol', 'Crunch au sol', ['abdos'], [], 12, 25, 0, 0],
+  ['mollets_halteres', 'Mollets haltères', ['mollets'], [], 12, 20, 2, 0],
 ].map(([id, nom, p, s, min, max, inc, poly]) => ({ id, nom, p, s, min, max, inc, poly: !!poly, repos: poly ? 150 : 90 }));
 const EX = Object.fromEntries(LIB.map(e => [e.id, e]));
 
@@ -62,6 +70,52 @@ const PROGS = {
 const JOURS_DEFAUT = { 3: [1, 3, 5], 4: [1, 2, 4, 5] }; // 0 = dimanche (JS)
 
 // ============================================================
+//  Personnalisation (profil → fourchettes de reps, séries, exercices)
+// ============================================================
+const OBJECTIFS = {
+  muscle: ['Prendre du muscle', 'Hypertrophie : 8–12 reps, beaucoup de volume', '💪'],
+  force: ['Gagner en force', 'Charges lourdes : 3–6 reps, repos longs', '🏋️'],
+  seche: ['Perdre du gras', 'Garder le muscle, séances denses, repos courts', '🔥'],
+  forme: ['Être en forme', 'Énergie, posture et santé au quotidien', '🌿'],
+};
+const NIVEAUX = { debutant: ['Débutant', 'Moins de 6 mois de muscu'], intermediaire: ['Intermédiaire', '6 mois à 2 ans'], avance: ['Avancé', 'Plus de 2 ans, régulier'] };
+const ZONES = { epaules: ['Épaules', ['dev_militaire', 'dips', 'barre_front', 'dc_barre', 'dev_halteres_assis']], coudes: ['Coudes', ['barre_front', 'ext_triceps_poulie', 'dips', 'curl_barre', 'ext_triceps_haltere']], dos: ['Bas du dos', ['souleve_terre', 'rowing_barre', 'sdt_roumain', 'squat', 'sdt_halteres']], genoux: ['Genoux', ['squat', 'fentes_bulgares', 'leg_extension', 'presse', 'goblet_squat']] };
+const SUB_MAISON = { dc_barre: 'dc_halteres', squat: 'goblet_squat', rowing_barre: 'rowing_haltere', tirage_vertical: 'tractions', tirage_horizontal: 'rowing_haltere', presse: 'fentes_bulgares', leg_extension: 'goblet_squat', leg_curl: 'sdt_halteres', sdt_roumain: 'sdt_halteres', souleve_terre: 'sdt_halteres', ext_triceps_poulie: 'ext_triceps_haltere', face_pull: 'oiseau', ecarte_poulie: 'ecarte_halteres', crunch_poulie: 'crunch_sol', dips: 'pompes', mollets_debout: 'mollets_halteres', dev_militaire: 'dev_halteres_assis', barre_front: 'ext_triceps_haltere', curl_barre: 'curl_marteau', tirage_horizontal_: '' };
+function appliquerProfil() {
+  const o = (typeof db !== 'undefined' && db.profil) ? db.profil.objectif : 'muscle';
+  for (const e of LIB) {
+    e.b = e.b || { min: e.min, max: e.max, repos: e.repos };
+    const b = e.b;
+    if (o === 'force' && e.poly) { e.min = Math.max(3, b.min - 3); e.max = Math.max(e.min + 2, b.max - 4); e.repos = 180; }
+    else if (o === 'seche') { e.min = b.min + 2; e.max = b.max + 3; e.repos = e.poly ? 100 : 60; }
+    else if (o === 'forme') { e.min = b.min + 2; e.max = b.max + 2; e.repos = e.poly ? 90 : 60; }
+    else { e.min = b.min; e.max = b.max; e.repos = b.repos; }
+  }
+}
+const zoneDe = id => Object.entries(ZONES).filter(([z, [, ids]]) => db.profil.zones.includes(z) && ids.includes(id)).map(([, [n]]) => n);
+// Séance adaptée au profil : matériel, niveau, muscles prioritaires
+function planSeance(prog) {
+  const P = db.profil, vus = new Set(), ex = [];
+  for (let [id, n] of prog.ex) {
+    if (P.materiel === 'maison' && SUB_MAISON[id]) id = SUB_MAISON[id];
+    if (vus.has(id) || !EX[id]) continue;
+    vus.add(id);
+    if (P.niveau === 'debutant') n = Math.max(2, n - 1);
+    if (P.niveau === 'avance' && EX[id].p.some(m => P.priorites.includes(m))) n += 1;
+    ex.push([id, n]);
+  }
+  if (prog.ex.length >= 4) {
+    let ajouts = 0;
+    for (const m of P.priorites) {
+      if (ajouts >= 2 || ex.some(([id]) => EX[id].p[0] === m)) continue;
+      const cand = LIB.filter(e => e.p[0] === m && !vus.has(e.id) && (P.materiel !== 'maison' || !SUB_MAISON[e.id])).sort((a, b) => a.poly - b.poly)[0];
+      if (cand) { vus.add(cand.id); ex.push([cand.id, 3]); ajouts++; }
+    }
+  }
+  return { nom: prog.nom, ex };
+}
+
+// ============================================================
 //  Stockage local
 // ============================================================
 const KEY = 'muscu.v1';
@@ -76,12 +130,15 @@ function load() {
   d.spotify = d.spotify || {};
   d.encours = d.encours || null;
   d.ia = d.ia || {};
+  d.profil = Object.assign({ prenom: '', objectif: 'muscle', niveau: 'intermediaire', materiel: 'salle', priorites: [], zones: [], poidsCible: null, ok: false }, d.profil || {});
+  d.ui = Object.assign({ pluie: true }, d.ui || {});
   d.sante = d.sante || {};
   d.chat = d.chat || { msgs: [], contexte: null };
   return d;
 }
 function save() { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) { toast('Stockage indisponible'); } }
 db = load();
+appliquerProfil();
 try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (e) { }
 
 // ============================================================
@@ -156,7 +213,7 @@ function fatigue(now = Date.now()) {
   }
   return sc;
 }
-const STATUTS = { fatigue: ['Fatigué', '#c98bff'], recup: ['En récupération', '#7c3aed'], pret: ['Prêt', '#34303d'] };
+const STATUTS = { fatigue: ['Fatigué', '#c98bff'], recup: ['En récupération', '#7c3aed'], pret: ['Prêt', '#2e2a3c'] };
 const statut = v => v >= 2.5 ? 'fatigue' : v >= 0.6 ? 'recup' : 'pret';
 
 function seriesParMuscle(jours = 7, now = Date.now()) {
@@ -256,59 +313,75 @@ function conseils(now = Date.now()) {
 // ============================================================
 //  Carte anatomique (SVG, repère 200 × 440 ; on dessine la moitié gauche puis on la retourne)
 // ============================================================
-const BASE = '#34303d';
-const OUT = 'M100,48 C96,48 93,50 92,54 L91,60 C85,64 75,67 66,70 C57,73 52,82 52,96 C51,112 50,130 52,148 C48,168 45,190 44,212 C42,222 39,234 40,246 C42,252 47,251 49,246 C51,236 54,224 56,212 C60,192 64,172 66,154 C67,140 68,124 69,110 C71,132 73,158 72,188 C67,210 64,240 66,270 C67,288 69,300 70,312 C66,340 69,372 77,400 C74,408 73,416 78,420 L90,420 C92,413 90,405 88,398 C90,370 92,340 90,312 C93,290 96,262 98,234 L100,228 Z';
-const rr = (x, y, w, h, r = 2.5) => `M${x + r},${y} L${x + w - r},${y} Q${x + w},${y} ${x + w},${y + r} L${x + w},${y + h - r} Q${x + w},${y + h} ${x + w - r},${y + h} L${x + r},${y + h} Q${x},${y + h} ${x},${y + h - r} L${x},${y + r} Q${x},${y} ${x + r},${y} Z`;
-const AVB = ['M56,150 C51,166 48,186 47,206 L53,208 C55,190 59,170 63,153 Z', 'M64,153 C62,172 59,192 56,208 L60,208 C63,190 66,170 66,156 Z'];
+const BASE = '#2e2a3c';
+// Silhouette organique (moitié gauche, bras légèrement écartés)
+const OUT = 'M100,46 C96,46 92,47 91,48 L90,56 C84,61 76,63 68,65 C57,66 49,76 49,90 C49,100 51,106 53,110 C48,120 44,132 43,146 C37,162 32,184 30,208 C28,214 27,222 28,230 C30,236 36,236 38,230 C40,222 40,214 41,208 C45,190 51,172 55,156 C59,140 63,124 66,108 C69,128 72,150 74,170 C73,180 72,188 70,196 C64,214 62,240 64,268 C65,284 68,296 70,310 C67,338 69,370 76,396 C73,404 72,414 76,420 L88,420 C91,414 90,404 87,396 C90,370 91,342 89,314 C92,290 96,262 98,236 L100,230 Z';
+const rr = (x, y, w, h, r = 3) => `M${x + r},${y} L${x + w - r},${y} Q${x + w},${y} ${x + w},${y + r} L${x + w},${y + h - r} Q${x + w},${y + h} ${x + w - r},${y + h} L${x + r},${y + h} Q${x},${y + h} ${x},${y + h - r} L${x},${y + r} Q${x},${y} ${x + r},${y} Z`;
+const BRAS = ['M57,104 C51,114 47,128 46,142 C47,148 52,149 55,145 C58,134 61,120 63,108 C62,104 59,102 57,104 Z', 'M52,104 C47,112 44,124 43,138 L46,143 C47,128 51,114 57,104 Z'];
+const AVB = ['M45,150 C39,164 34,182 32,206 L37,208 C40,186 45,168 50,153 Z', 'M50,153 C46,170 41,190 38,208 L42,209 C47,190 52,172 55,156 C54,152 52,151 50,153 Z'];
+const DELT = 'M68,66 C58,67 51,76 50,90 C50,98 52,104 55,108 C59,100 63,92 68,86 C72,80 76,74 78,70 C75,67 72,66 68,66 Z';
 const ANAT = {
   face: [
-    ['trapezes', 'M92,58 C88,63 78,67 68,70 C74,73 82,72 90,68 C93,66 95,62 95,58 Z'],
-    ['epaules', 'M67,71 C58,74 53,84 53,98 C56,104 60,104 63,100 C66,92 70,84 76,78 C74,74 71,72 67,71 Z'],
-    ['pectoraux', 'M99,74 C92,72 83,73 77,78 C71,85 68,96 70,106 C78,114 92,115 99,110 Z'],
-    ['biceps', 'M62,104 C57,114 55,128 57,142 C60,147 64,146 66,141 C68,128 68,114 66,104 Z'],
+    ['trapezes', 'M91,47 C91,55 94,61 98,66 L95,67 C91,62 89,55 89,48 Z'],
+    ['trapezes', 'M89,55 C84,60 76,63 68,66 C72,70 80,70 88,67 C92,65 93,62 93,60 Z'],
+    ['epaules', DELT],
+    ['pectoraux', 'M99,68 C92,67 84,68 78,71 C72,78 68,88 67,98 C71,106 80,111 90,111 C95,111 98,109 99,107 Z'],
+    ['biceps', BRAS[0]], ['triceps', BRAS[1]],
     ['avantBras', AVB[0]], ['avantBras', AVB[1]],
-    ['abdos', rr(89, 117, 10, 15)], ['abdos', rr(89, 134, 10, 15)], ['abdos', rr(89, 151, 10, 16)],
-    ['abdos', 'M89,169 L99,169 L99,199 C95,198 91,192 89,186 Z'],
-    ['abdos', 'M71,110 C74,126 76,144 77,160 C78,172 81,184 85,193 L87,189 C86,170 86,142 86,118 C82,114 76,112 71,110 Z'],
-    ['quadriceps', 'M71,214 C65,240 65,268 70,292 C73,297 77,296 79,290 C78,264 78,238 80,215 Z'],
-    ['quadriceps', 'M81,214 C79,240 79,266 81,290 C85,295 88,293 89,287 C90,262 90,236 88,216 Z'],
-    ['quadriceps', 'M90,262 C89,276 88,288 89,298 C93,301 96,297 96,290 C96,280 95,270 92,261 Z'],
-    ['quadriceps', 'M89,216 C93,230 96,244 97,256 C98,244 98,232 98,226 Z'],
-    ['mollets', 'M74,312 C70,334 72,360 78,392 L82,392 C80,362 80,336 80,314 Z'],
-    ['mollets', 'M83,313 C89,330 91,350 88,372 L86,372 C84,350 82,330 82,314 Z'],
+    ['abdos', 'M70,108 C74,124 77,146 77,166 C78,178 81,188 86,196 L89,190 C88,170 88,144 88,114 C83,111 76,109 70,108 Z'],
+    ['abdos', 'M67,103 C69,109 71,117 71,125 L76,123 C75,115 74,109 73,105 Z'],
+    ['abdos', rr(90, 113, 9, 15)], ['abdos', rr(90, 130, 9, 15)], ['abdos', rr(90, 147, 9, 16)],
+    ['abdos', 'M90,166 L99,166 L99,201 C95,200 92,195 90,189 Z'],
+    ['quadriceps', 'M74,190 C70,198 68,206 68,214 L77,212 C78,204 80,198 83,194 Z'],
+    ['quadriceps', 'M68,214 C63,238 63,262 68,288 C71,294 75,296 78,292 C77,266 76,240 78,214 C75,211 71,211 68,214 Z'],
+    ['quadriceps', 'M79,206 C76,232 77,262 80,288 C83,292 87,291 89,286 C90,260 89,232 86,208 C83,204 81,203 79,206 Z'],
+    ['quadriceps', 'M89,256 C88,272 87,286 88,298 C92,302 97,298 97,290 C97,278 95,266 91,256 Z'],
+    ['quadriceps', 'M87,208 C91,226 94,242 96,256 C98,244 98,228 98,220 C95,214 91,210 87,208 Z'],
+    ['mollets', 'M74,314 C70,336 71,362 77,394 L81,394 C80,364 80,338 80,316 Z'],
+    ['mollets', 'M82,314 C88,330 90,350 87,374 L84,376 C83,352 82,332 81,316 Z'],
   ],
   dos: [
-    ['trapezes', 'M100,50 C97,58 90,64 70,70 C80,76 90,92 100,124 Z'],
-    ['epaules', 'M68,71 C59,74 53,84 53,98 C56,104 60,104 63,100 C66,92 70,84 74,77 C72,74 70,72 68,71 Z'],
-    ['dos', 'M75,80 C71,89 70,99 73,107 C81,104 89,99 94,93 C88,87 81,82 75,80 Z'],
-    ['dos', 'M72,110 C72,130 76,150 84,168 C87,172 90,172 91,168 C91,156 93,146 97,138 C94,126 86,115 72,110 Z'],
-    ['triceps', 'M61,103 C55,115 54,129 56,144 C60,148 64,147 66,141 C68,127 68,113 66,104 Z'],
+    ['trapezes', 'M100,46 C97,54 92,60 70,66 C78,72 86,84 92,100 C95,110 98,120 100,128 Z'],
+    ['epaules', DELT],
+    ['dos', 'M74,78 C70,86 68,96 70,104 C78,104 86,100 92,96 C88,88 82,82 74,78 Z'],
+    ['dos', 'M68,106 C70,126 74,148 82,168 C86,174 90,176 93,172 C93,158 95,146 98,136 C92,124 82,112 68,106 Z'],
+    ['triceps', BRAS[0]], ['triceps', BRAS[1]],
     ['avantBras', AVB[0]], ['avantBras', AVB[1]],
-    ['lombaires', 'M93,146 C91,160 90,178 92,196 L100,198 L100,130 C98,136 95,140 93,146 Z'],
-    ['fessiers', 'M72,199 C67,212 71,232 85,238 C93,241 99,237 100,231 L100,202 C90,197 80,197 72,199 Z'],
-    ['ischios', 'M71,244 C67,262 69,284 75,300 L83,300 C81,280 81,262 83,244 Z'],
-    ['ischios', 'M85,244 C85,264 85,282 87,300 L94,300 C96,282 97,262 96,244 Z'],
-    ['mollets', 'M72,312 C66,330 68,352 77,366 C81,362 83,350 83,330 C83,320 80,313 72,312 Z'],
-    ['mollets', 'M85,312 C83,330 83,350 85,364 C93,354 95,334 91,316 Z'],
+    ['lombaires', 'M95,134 C93,150 92,170 93,190 L100,194 L100,130 Z'],
+    ['fessiers', 'M72,190 C69,198 69,206 71,212 C78,206 86,200 92,196 C86,192 78,190 72,190 Z'],
+    ['fessiers', 'M71,212 C69,226 74,240 86,244 C94,246 99,242 100,236 L100,198 C92,198 80,204 71,212 Z'],
+    ['ischios', 'M68,246 C64,264 66,286 72,302 L80,302 C78,282 78,264 81,248 C77,244 72,243 68,246 Z'],
+    ['ischios', 'M82,248 C81,268 82,286 84,302 L93,302 C96,284 97,264 96,250 C92,246 86,245 82,248 Z'],
+    ['mollets', 'M71,314 C65,332 67,354 76,370 C80,366 82,354 82,334 C82,322 78,315 71,314 Z'],
+    ['mollets', 'M84,314 C82,332 82,352 85,368 C93,358 96,336 91,318 C89,314 86,313 84,314 Z'],
+    ['mollets', 'M76,371 C77,382 78,392 79,398 L85,398 C85,388 85,378 85,370 C82,374 79,374 76,371 Z'],
   ],
 };
-// Fibres décoratives pour le relief
+// Fibres et reliefs
 const FIB = {
-  face: ['M98,82 C90,82 82,86 76,92', 'M98,94 C90,96 82,99 73,101', 'M62,79 C60,87 59,94 58,100', 'M73,124 L80,128', 'M75,140 L82,143', 'M76,156 L84,158', 'M61,118 C60,126 60,134 61,140', 'M75,240 C74,256 74,272 76,286', 'M85,236 C84,252 84,268 85,284', 'M76,330 C76,346 77,362 79,380'],
-  dos: ['M93,70 C91,80 92,92 96,106', 'M60,80 C59,88 58,95 58,100', 'M80,122 C84,136 87,150 89,162', 'M78,92 L89,97', 'M60,116 C60,126 60,134 61,142', 'M78,206 C82,218 88,228 96,232', 'M76,326 C75,338 76,350 78,360', 'M89,326 C89,338 89,348 88,358'],
+  face: ['M98,76 C90,76 82,80 75,86', 'M98,88 C90,90 81,94 71,97', 'M98,99 C92,101 84,104 76,104', 'M61,72 C60,82 59,92 57,102', 'M66,76 C64,84 63,90 62,96',
+    'M54,112 C51,122 50,132 50,140', 'M42,166 C39,180 37,192 36,204', 'M72,128 L80,131', 'M74,142 L82,145', 'M76,156 L84,158', 'M78,170 L86,172',
+    'M72,230 C71,250 71,270 74,286', 'M83,222 C83,244 83,266 85,284', 'M77,330 C77,348 78,366 79,384', 'M85,326 C86,340 86,352 85,366'],
+  dos: ['M92,58 C88,70 88,84 92,96', 'M84,70 C84,80 86,90 90,98', 'M60,72 C60,82 59,92 57,102', 'M76,88 L90,94', 'M76,120 C80,136 84,150 88,164', 'M84,116 C88,130 92,142 94,152',
+    'M54,112 C51,122 50,132 50,140', 'M42,166 C39,180 37,192 36,204', 'M76,214 C80,226 88,236 96,240', 'M73,262 C72,276 73,290 75,300', 'M89,262 C89,276 89,290 89,300',
+    'M75,328 C74,342 75,354 77,364', 'M89,326 C90,338 90,350 88,362'],
 };
 let svgId = 0;
 function corpsSVG(face, couleurs, label, interactif = true) {
-  const id = 'gl' + (svgId++);
-  const zones = ANAT[face ? 'face' : 'dos'];
-  const half = zones.map(([m, d]) => {
+  const id = 'b' + (svgId++), cote = face ? 'face' : 'dos';
+  const zones = ANAT[cote];
+  const muscles = zones.map(([m, d]) => {
     const c = couleurs[m] || BASE, lit = c !== BASE;
-    return `<path d="${d}" fill="${c}" class="mz${lit ? ' lit' : ''}${state.muscle === m ? ' sel' : ''}" ${lit ? `filter="url(#${id})"` : ''} ${interactif ? `data-a="muscle" data-v="${m}"` : ''}/>`;
-  }).join('') + FIB[face ? 'face' : 'dos'].map(d => `<path d="${d}" class="fib"/>`).join('');
-  return `<div><svg viewBox="30 4 140 422" role="img" aria-label="${label}">
-  <defs><filter id="${id}" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="2.4" result="b"/><feColorMatrix in="b" type="matrix" values="0 0 0 0 .66  0 0 0 0 .33  0 0 0 0 .97  0 0 0 .9 0" result="c"/><feMerge><feMergeNode in="c"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>
-  <g class="sil"><ellipse cx="100" cy="28" rx="15" ry="19"/><path d="${OUT}"/><path d="${OUT}" transform="matrix(-1 0 0 1 200 0)"/></g>
-  <g>${half}</g><g transform="matrix(-1 0 0 1 200 0)">${half}</g></svg><div class="lab">${label}</div></div>`;
+    return `<path d="${d}" fill="${c}" class="mz${lit ? ' lit' : ''}${state.muscle === m ? ' sel' : ''}" ${lit ? `filter="url(#g${id})"` : ''} ${interactif ? `data-a="muscle" data-v="${m}"` : ''}/>`;
+  }).join('');
+  const relief = zones.map(([, d]) => `<path d="${d}" fill="url(#s${id})" class="shine"/>`).join('') + FIB[cote].map(d => `<path d="${d}" class="fib"/>`).join('');
+  const moitie = muscles + relief;
+  return `<div><svg viewBox="22 2 156 424" role="img" aria-label="${label}">
+  <defs><filter id="g${id}" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="2.6" result="b"/><feColorMatrix in="b" type="matrix" values="0 0 0 0 .7  0 0 0 0 .4  0 0 0 0 1  0 0 0 .95 0" result="c"/><feMerge><feMergeNode in="c"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+  <linearGradient id="s${id}" x1="0" y1="0" x2="0.35" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".22"/><stop offset=".45" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".28"/></linearGradient>
+  <radialGradient id="h${id}" cx=".5" cy=".35" r=".6"><stop offset="0" stop-color="#3a3550"/><stop offset="1" stop-color="#1c1928"/></radialGradient></defs>
+  <g class="sil"><ellipse cx="100" cy="27" rx="14" ry="18" fill="url(#h${id})"/><path d="${OUT}"/><path d="${OUT}" transform="matrix(-1 0 0 1 200 0)"/></g>
+  <g>${moitie}</g><g transform="matrix(-1 0 0 1 200 0)">${moitie}</g></svg>${label ? `<div class="lab">${label}</div>` : ''}</div>`;
 }
 function couleursCorps(mode) {
   const c = {};
@@ -493,6 +566,7 @@ let Anthropic = null;
 async function chargerSDK() { if (!Anthropic) Anthropic = (await import(SDK_URL)).default; return Anthropic; }
 const SYSTEME = `Tu es le coach de musculation personnel intégré à l'app « Muscu ». Tu parles français et tu tutoies l'utilisateur, avec un ton direct, bienveillant et motivant.
 Appuie-toi d'abord sur ses données d'entraînement (fournies plus bas) pour donner des conseils concrets et chiffrés : charges en kg, séries × répétitions, temps de repos, jours de repos.
+Adapte chaque conseil à son profil (objectif, niveau, matériel, muscles prioritaires, zones sensibles) : c'est un coaching personnel, pas générique.
 Logique de l'app, à respecter : double progression. On garde une charge jusqu'à réussir le haut de la fourchette de répétitions sur toutes les séries, puis on ajoute l'incrément de l'exercice. Deux séances de suite sous le bas de la fourchette → décharge de 10 %. 10 à 20 séries par muscle et par semaine. Si tu proposes autre chose, explique pourquoi.
 Les « suggestions de l'app » dans les données sont calculées automatiquement : tu peux les confirmer ou les ajuster si l'historique le justifie.
 Sécurité : en cas de douleur articulaire, de blessure ou de symptôme inhabituel, conseille de réduire la charge et de consulter un professionnel de santé. Pas de conseils médicaux ni de dopage.
@@ -501,7 +575,10 @@ function contexteIA() {
   const r = db.reglages, f = finies(), now = Date.now();
   const P = db.poids.slice().sort((a, b) => a.d - b.d);
   const jours = r.jours.map(j => ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'][j]).join(', ');
-  let t = `Date du jour : ${fmtDate(now, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}.\n`;
+  const Pf = db.profil;
+  let t = `Profil : ${Pf.prenom || 'prénom inconnu'}, objectif « ${OBJECTIFS[Pf.objectif][0]} », niveau ${NIVEAUX[Pf.niveau][0].toLowerCase()}, entraînement ${Pf.materiel === 'maison' ? 'à la maison (haltères, poids du corps)' : 'en salle'}${Pf.priorites.length ? `, muscles prioritaires : ${Pf.priorites.map(m => MUSCLES[m]).join(', ')}` : ''}${Pf.zones.length ? `, zones sensibles : ${Pf.zones.map(z => ZONES[z][0]).join(', ')}` : ''}${Pf.poidsCible ? `, poids visé : ${kg(Pf.poidsCible)} kg` : ''}.
+`;
+  t += `Date du jour : ${fmtDate(now, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}.\n`;
   t += `Programme : ${r.n} séances/semaine (${PROGS[r.n].map(p => p.nom).join(', ')}), jours prévus : ${jours}, à ${r.heure}, ${r.duree} min.\n`;
   t += P.length ? `Poids corporel : ${kg(P[P.length - 1].kg)} kg (${P.length > 1 ? `${kg(P[0].kg)} kg le ${fmtDate(P[0].d, { day: 'numeric', month: 'short' })}` : 'une seule mesure'}).\n` : 'Poids corporel : inconnu.\n';
   t += `Séances terminées : ${f.length} au total, ${f.filter(s => now - s.date < 28 * DAY).length} sur les 4 dernières semaines, ${f.filter(s => s.date >= debutSemaine()).length} cette semaine.\n`;
@@ -611,6 +688,31 @@ function render() {
   renderMini(); renderRepos();
 }
 
+// ---------- Conseil du jour (personnel) ----------
+function conseilDuJour() {
+  const P = db.profil, f = finies(), now = new Date(), jour = now.getDay();
+  const prevu = db.reglages.jours.includes(jour), faitAuj = f.some(s => new Date(s.date).toDateString() === now.toDateString());
+  const prog = planSeance(prochaine()), fa = fatigue();
+  const muscles = [...new Set(prog.ex.flatMap(([id]) => EX[id].p))];
+  const fatig = muscles.filter(m => statut(fa[m] || 0) === 'fatigue');
+  const pc = poidsActuel(), prot = pc ? `${Math.round(pc * (P.objectif === 'seche' ? 2.2 : 1.8))} g` : '1,8 g/kg';
+  // l'objectif chiffré du jour : un exercice où la charge doit monter
+  let defi = null;
+  for (const [id] of prog.ex) { const sg = suggestion(EX[id]), h = historique(id); if (h.length && sg.p > chargeMax(h[h.length - 1].e)) { defi = `${EX[id].nom} à ${kg(sg.p)} kg`; break; } }
+  if (!defi) for (const [id] of prog.ex) { const sg = suggestion(EX[id]); if (historique(id).length) { defi = `${EX[id].nom} : ${sg.r} reps à ${kg(sg.p)} kg`; break; } }
+  const repos = {
+    muscle: `Jour de repos : c'est là que le muscle se construit. Vise ${prot} de protéines et 8 h de sommeil.`,
+    force: 'Jour de repos : 10 min de mobilité (hanches, épaules) t\'aideront à mieux placer tes charges lourdes.',
+    seche: `Jour de repos actif : 8 000 à 10  000 pas et ${prot} de protéines pour garder ton muscle.`,
+    forme: 'Jour de repos actif : 30 min de marche ou de vélo, et pense à t\'étirer.',
+  }[P.objectif];
+  if (faitAuj) return { ic: 'check', titre: 'Séance faite, bravo !', texte: `Récupère bien : ${prot} de protéines aujourd'hui et une bonne nuit. ${f.length > 1 ? 'Chaque séance compte.' : 'Première pierre posée !'}` };
+  if (!f.length) return { ic: 'spark', titre: 'Ta première séance', texte: `On commence en douceur : ${prog.nom}, charges légères pour apprendre les mouvements. L'app ajustera ensuite tout pour toi.` };
+  if (!prevu) return { ic: 'moon', titre: 'Aujourd\'hui : récupération', texte: repos };
+  if (fatig.length) return { ic: 'alert', titre: `${prog.nom}, mais doucement`, texte: `Tes ${fatig.map(m => MUSCLES[m].replace(' (grand dorsal)', '').toLowerCase()).join(', ')} ne sont pas encore récupérés. Fais 1 série de moins sur ces muscles, ou décale à demain.` };
+  return { ic: 'target', titre: `Aujourd'hui : ${prog.nom}`, texte: `Tout est récupéré, c'est le moment de pousser.${defi ? ` Ton défi : ${defi}.` : ''}` };
+}
+
 // ---------- Aperçu ----------
 function anneau(n, obj) {
   const r = 26, c = 2 * Math.PI * r, f = Math.min(1, n / obj);
@@ -619,10 +721,13 @@ function anneau(n, obj) {
   <text x="32" y="37" text-anchor="middle" fill="#f4f2f8" font-size="15" font-weight="800">${n}/${obj}</text></svg>`;
 }
 function vueApercu() {
-  const p = prochaine(), enc = db.encours, f = finies();
+  const p = planSeance(prochaine()), enc = db.encours, f = finies();
   const deb = debutSemaine(), faitesSem = f.filter(s => s.date >= deb).length;
   const hr = new Date().getHours(), salut = hr < 5 ? 'Bonne nuit' : hr < 18 ? 'Bonjour' : 'Bonsoir';
-  let h = `<div class="hello">${salut} · ${fmtDate(Date.now())}</div><h1>Prêt à t'entraîner ?</h1>
+  const cj = conseilDuJour(), prenom = db.profil.prenom ? ' ' + esc(db.profil.prenom) : '';
+  let h = `<div class="hello">${fmtDate(Date.now())}</div><h1>${salut}${prenom}</h1>
+  <div class="card tip jour"><div class="ic">${icone(cj.ic, '#e9d5ff')}</div><div class="sp"><div class="kicker">TON CONSEIL DU JOUR · ${OBJECTIFS[db.profil.objectif][0].toUpperCase()}</div><div class="b" style="margin-top:2px">${esc(cj.titre)}</div><div class="small" style="opacity:.85">${esc(cj.texte)}</div>
+  ${db.ia.key ? '<div class="row" style="gap:8px;margin-top:10px;flex-wrap:wrap"><button class="pill" data-a="iaPrep">✨ Préparer ma séance</button><button class="pill" data-a="iaBilan">📊 Mon bilan</button></div>' : ''}</div></div>
   <div class="card hero"><div class="row" style="align-items:flex-start"><div class="sp"><div class="kicker">${enc ? 'SÉANCE EN COURS' : 'PROCHAINE SÉANCE'}</div>
   <div class="big">${esc(enc ? enc.nom : p.nom)}</div>${enc ? '' : `<div class="small mute">${p.ex.length} exercices · ${p.ex.reduce((a, x) => a + x[1], 0)} séries · ~${db.reglages.duree} min</div>`}</div>${prochainCreneau()}</div>
   <div class="list" style="margin:12px 0 16px">`;
@@ -649,7 +754,8 @@ function prochainCreneau() {
 }
 
 // ---------- Séance ----------
-function creerSeance(prog) {
+function creerSeance(prog, brut) {
+  if (!brut) prog = planSeance(prog);
   db.encours = { id: uid(), nom: prog.nom, date: Date.now(), ex: [] };
   prog.ex.forEach(([id, n]) => ajouterExo(id, n));
   save(); state.tab = 'seance'; render(); window.scrollTo(0, 0);
@@ -665,7 +771,8 @@ function vueSeance() {
     const ex = EX[e.id], sug = suggestion(ex), hist = historique(e.id), prev = hist.length ? hist[hist.length - 1].e : null;
     h += `<div class="card"><div class="row"><div class="sp"><div class="b">${ex.nom}</div>
     <div class="small mute">Objectif ${ex.min}–${ex.max} reps · repos ${Math.floor(ex.repos / 60)} min${ex.repos % 60 ? ' ' + ex.repos % 60 : ''}</div>
-    ${prev ? `<div class="small mute">Dernière fois : ${resume(prev)}</div>` : ''}</div><button class="pill" data-a="supprExo" data-i="${i}" aria-label="Supprimer l'exercice">✕</button></div>`;
+    ${prev ? `<div class="small mute">Dernière fois : ${resume(prev)}</div>` : ''}
+    ${zoneDe(e.id).length ? `<div class="small" style="color:var(--yel);margin-top:4px">⚠️ Zone sensible (${zoneDe(e.id).join(', ').toLowerCase()}) : échauffe-toi bien, charge modérée, arrête si douleur.</div>` : ''}</div><button class="pill" data-a="supprExo" data-i="${i}" aria-label="Supprimer l'exercice">✕</button></div>`;
     e.sets.forEach((st, j) => {
       h += `<div class="set ${st.f ? 'done' : ''}"><span class="n">${j + 1}</span>
       <input type="text" inputmode="decimal" value="${st.p ? kg(st.p) : ''}" placeholder="kg" data-a="poids" data-i="${i}" data-j="${j}" aria-label="Charge en kg">
@@ -691,14 +798,18 @@ function terminer() {
 
 // ---------- Corps ----------
 function vueCorps() {
-  const f = fatigue(), v = seriesParMuscle(), d = dernierParMuscle();
-  return `<div class="hello">Anatomie</div><h1>Corps</h1><div class="seg"><button data-a="corpsMode" data-v="fatigue" class="${state.corps === 'fatigue' ? 'on' : ''}">Fatigue</button><button data-a="corpsMode" data-v="series" class="${state.corps === 'series' ? 'on' : ''}">Séries (7 j)</button></div>
-  <div class="card">${corps(state.corps)}<div style="margin-top:12px">${state.corps === 'fatigue' ? legende() : '<p class="small mute" style="text-align:center;margin:0">Plus le violet est intense, plus le muscle a reçu de séries cette semaine (objectif : 10–20).</p>'}</div>
-  <p class="small mute" style="text-align:center;margin:10px 0 0">Touche un muscle pour voir le détail</p></div>
-  <div class="card list">${M.map(m => {
-    const st = statut(f[m] || 0);
-    return `<div><button class="row" style="width:100%;text-align:left" data-a="muscle" data-v="${m}"><span style="width:10px;height:10px;border-radius:3px;background:${STATUTS[st][1]};outline:1px solid #3a3449"></span><span class="sp">${MUSCLES[m]}</span><span style="text-align:right">${state.corps === 'fatigue' ? STATUTS[st][0] : kg(v[m] || 0) + ' séries'}${d[m] ? `<br><span class="small mute">${relatif(d[m])}</span>` : ''}</span></button></div>`;
-  }).join('')}</div>`;
+  const f = fatigue(), v = seriesParMuscle(), d = dernierParMuscle(), face = state.corpsFace !== false;
+  const c = couleursCorps(state.corps);
+  const liste = M.filter(m => ANAT[face ? 'face' : 'dos'].some(z => z[0] === m));
+  return `<div class="hello">Anatomie</div><h1>Tes muscles</h1>
+  <div class="seg"><button data-a="corpsMode" data-v="fatigue" class="${state.corps === 'fatigue' ? 'on' : ''}">Récupération</button><button data-a="corpsMode" data-v="series" class="${state.corps === 'series' ? 'on' : ''}">Volume 7 j</button></div>
+  <div class="card corpsCard"><div class="seg mini"><button data-a="corpsFace" data-v="1" class="${face ? 'on' : ''}">Face avant</button><button data-a="corpsFace" data-v="0" class="${face ? '' : 'on'}">Face arrière</button></div>
+  <div class="corpsGrid"><div class="chips col">${liste.map(m => {
+    const st = statut(f[m] || 0), lit = c[m] !== BASE;
+    return `<button class="chip ${lit ? 'on' : ''}" data-a="muscle" data-v="${m}"><i>✓</i><span>${MUSCLES[m].replace(' (grand dorsal)', '')}<span class="small mute" style="display:block;font-weight:500;margin-top:2px">${state.corps === 'fatigue' ? STATUTS[st][0] : kg(v[m] || 0) + ' séries'}</span></span></button>`;
+  }).join('')}</div><div class="fig1">${corpsSVG(face, c, '')}</div></div>
+  <div style="margin-top:12px">${state.corps === 'fatigue' ? legende() : '<p class="small mute" style="text-align:center;margin:0">Plus le violet est intense, plus le muscle a travaillé cette semaine (objectif : 10–20 séries).</p>'}</div></div>
+  <p class="small mute" style="text-align:center">Touche un muscle pour voir sa fiche et lancer une séance dessus.</p>`;
 }
 function ficheMuscle(m) {
   state.muscle = m; render();
@@ -732,7 +843,7 @@ function seanceCiblee(muscles) {
       .forEach(e => { vus.add(e.id); ex.push([e.id, 3]); });
   });
   const nom = muscles.length <= 2 ? muscles.map(m => MUSCLES[m].replace(' (grand dorsal)', '')).join(' + ') : 'Séance ciblée';
-  fermerModal(); state.cible = []; creerSeance({ nom, ex });
+  fermerModal(); state.cible = []; creerSeance({ nom, ex }, true);
 }
 function relatif(t) {
   const j = Math.floor((debutJour(Date.now()) - debutJour(t)) / DAY);
@@ -827,6 +938,7 @@ function vueProgres() {
   const P = db.poids.slice().sort((a, b) => a.d - b.d);
   h += `<h2>POIDS CORPOREL</h2><div class="card">${chart([{ col: '#7dd3fc', pts: P.map(p => ({ x: p.d, y: p.kg })) }], 150)}
   <div class="row" style="margin-top:10px"><input type="text" inputmode="decimal" placeholder="Ton poids (kg)" id="poidsIn" aria-label="Poids en kg"><button class="pill on" data-a="ajoutPoids" style="min-height:44px">Ajouter</button></div>
+  ${P.length && db.profil.poidsCible ? (() => { const dep = P[0].kg, cur = P[P.length - 1].kg, cib = db.profil.poidsCible, pct = dep === cib ? 100 : Math.max(0, Math.min(100, (dep - cur) / (dep - cib) * 100)); return `<div class="row small" style="margin-top:10px"><span class="sp">Objectif ${kg(cib)} kg</span><span class="mute">${Math.abs(cur - cib) < 0.3 ? 'atteint 🎉' : 'encore ' + kg(Math.abs(cur - cib)) + ' kg'}</span></div><div class="bar"><i style="width:${pct.toFixed(0)}%"></i></div>`; })() : ''}
   ${P.length ? `<p class="small mute">Actuel : ${kg(P[P.length - 1].kg)} kg${P[P.length - 1].src === 'sante' ? ' · depuis Santé' : ''}</p>` : ''}
   <div class="row" style="margin-top:10px"><button class="btn sec" data-a="santeLire" style="min-height:46px">❤️ Importer depuis Santé</button></div>
   ${state.collerSante ? '<button class="btn" style="margin-top:10px" data-a="santeColler">Coller le poids de Santé</button>' : ''}</div>`;
@@ -843,10 +955,14 @@ function vueDetail() {
 // ---------- Réglages ----------
 function vueReglages() {
   const r = db.reglages;
+  const pf = db.profil;
   return `<div class="hello">Préférences</div><h1>Réglages</h1>
+  <h2>MON PROFIL</h2><div class="card"><div class="row"><div class="sp"><div class="b">${esc(pf.prenom || 'Sans prénom')}</div><div class="small mute">${OBJECTIFS[pf.objectif][2]} ${OBJECTIFS[pf.objectif][0]} · ${NIVEAUX[pf.niveau][0]} · ${pf.materiel === 'maison' ? 'Maison' : 'Salle'}</div>
+  ${pf.priorites.length ? `<div class="small mute">Priorités : ${pf.priorites.map(m => MUSCLES[m].replace(' (grand dorsal)', '')).join(', ')}</div>` : ''}${pf.zones.length ? `<div class="small mute">Zones sensibles : ${pf.zones.map(z => ZONES[z][0]).join(', ')}</div>` : ''}</div><button class="pill" data-a="profil">Modifier</button></div></div>
+  <h2>AMBIANCE</h2><div class="card"><label class="row"><span class="sp">Pluie animée en fond</span><input type="checkbox" data-a="pluie" ${db.ui.pluie ? 'checked' : ''} style="width:24px;height:24px;accent-color:#a855f7"></label></div>
   <h2>PROGRAMME</h2><div class="card"><div class="seg"><button data-a="prog" data-v="3" class="${r.n === 3 ? 'on' : ''}">3 séances</button><button data-a="prog" data-v="4" class="${r.n === 4 ? 'on' : ''}">4 séances</button></div>
   <p class="small mute" style="margin-top:0">${r.n === 3 ? 'Full body 3×/semaine : chaque muscle est travaillé 3 fois. Idéal pour progresser vite avec un emploi du temps chargé.' : 'Haut / Bas 4×/semaine : plus de volume par séance, chaque muscle est travaillé 2 fois par semaine.'}</p>
-  ${PROGS[r.n].map(p => `<details><summary>${p.nom}</summary><div class="list small">${p.ex.map(([id, n]) => `<div class="row"><span class="sp">${EX[id].nom}</span><span class="mute">${n} × ${EX[id].min}–${EX[id].max}</span></div>`).join('')}</div></details>`).join('')}</div>
+  ${PROGS[r.n].map(planSeance).map(p => `<details><summary>${p.nom}</summary><div class="list small">${p.ex.map(([id, n]) => `<div class="row"><span class="sp">${EX[id].nom}</span><span class="mute">${n} × ${EX[id].min}–${EX[id].max}</span></div>`).join('')}</div></details>`).join('')}</div>
   <h2>JOURS ET HORAIRE</h2><div class="card"><div class="row" style="justify-content:space-between">${[1, 2, 3, 4, 5, 6, 0].map((j, k) => `<button class="pill ${r.jours.includes(j) ? 'on' : ''}" style="width:40px;padding:0;height:40px" data-a="jour" data-v="${j}">${'LMMJVSD'[k]}</button>`).join('')}</div>
   ${r.jours.length !== r.n ? `<p class="small" style="color:var(--yel)">⚠️ ${r.jours.length} jour(s) choisi(s) pour ${r.n} séances</p>` : ''}
   <div class="row" style="margin-top:12px"><label class="sp" for="heure">Heure</label><input type="time" id="heure" value="${r.heure}" data-a="heure" style="width:130px"></div>
@@ -883,6 +999,31 @@ function vueReglages() {
   <h2>SAUVEGARDE</h2><div class="card"><p class="small mute" style="margin-top:0">Tes données restent sur ton téléphone. Fais une sauvegarde de temps en temps.</p>
   <button class="btn sec" data-a="export">Exporter mes données</button><label class="btn sec" style="margin-top:10px">Importer une sauvegarde<input type="file" accept="application/json,.json" data-a="import" hidden></label></div>
   <h2>LE COACH</h2><div class="card small mute">Reste sur une charge jusqu'à faire le haut de la fourchette de reps sur toutes les séries, puis augmente. Deux séances ratées de suite → décharge de 10 %.</div>`;
+}
+
+// ---------- Profil (questionnaire) ----------
+const ETAPES = ['prenom', 'objectif', 'niveau', 'materiel', 'priorites', 'rythme'];
+function modalProfil() {
+  const P = db.profil, k = state.etape || 0, e = ETAPES[k];
+  const carte = (a, v, on, titre, desc, ic) => `<button class="opt ${on ? 'on' : ''}" data-a="${a}" data-v="${v}">${ic ? `<span class="oi">${ic}</span>` : ''}<span class="sp"><b>${titre}</b><span class="small mute" style="display:block">${desc}</span></span><i>✓</i></button>`;
+  let corpsHtml = '';
+  if (e === 'prenom') corpsHtml = `<div class="big" style="margin:4px 0 6px">Bienvenue 👋</div><p class="mute">Quelques questions pour créer <b>ton</b> programme et des conseils vraiment adaptés à toi.</p>
+    <label class="small mute" for="pfPrenom">Ton prénom</label><input type="text" id="pfPrenom" value="${esc(P.prenom)}" placeholder="Ton prénom" autocomplete="given-name" style="margin-top:6px">`;
+  if (e === 'objectif') corpsHtml = `<div class="big">Ton objectif</div><div class="opts">${Object.entries(OBJECTIFS).map(([v, [t, d, ic]]) => carte('pfSet', 'objectif:' + v, P.objectif === v, t, d, ic)).join('')}</div>`;
+  if (e === 'niveau') corpsHtml = `<div class="big">Ton niveau</div><div class="opts">${Object.entries(NIVEAUX).map(([v, [t, d]]) => carte('pfSet', 'niveau:' + v, P.niveau === v, t, d)).join('')}</div>`;
+  if (e === 'materiel') corpsHtml = `<div class="big">Où t'entraînes-tu ?</div><div class="opts">${carte('pfSet', 'materiel:salle', P.materiel === 'salle', 'En salle', 'Barres, machines, poulies', '🏢')}${carte('pfSet', 'materiel:maison', P.materiel === 'maison', 'À la maison', 'Haltères, barre de traction, poids du corps', '🏠')}</div>`;
+  if (e === 'priorites') corpsHtml = `<div class="big">Tes priorités</div><p class="small mute">Muscles que tu veux développer en priorité (facultatif) : l'app leur ajoute du travail.</p>
+    <div class="chips">${M.map(m => `<button class="chip ${P.priorites.includes(m) ? 'on' : ''}" data-a="pfTog" data-v="priorites:${m}"><i>✓</i>${MUSCLES[m].replace(' (grand dorsal)', '')}</button>`).join('')}</div>
+    <p class="small mute" style="margin-top:16px">Zones sensibles ou anciennes blessures :</p><div class="chips">${Object.entries(ZONES).map(([z, [n]]) => `<button class="chip ${P.zones.includes(z) ? 'on' : ''}" data-a="pfTog" data-v="zones:${z}"><i>✓</i>${n}</button>`).join('')}</div>`;
+  if (e === 'rythme') corpsHtml = `<div class="big">Ton rythme</div><div class="opts">${carte('pfN', '3', db.reglages.n === 3, '3 séances / semaine', 'Full body : chaque muscle 3 fois', '3️⃣')}${carte('pfN', '4', db.reglages.n === 4, '4 séances / semaine', 'Haut / Bas : plus de volume', '4️⃣')}</div>
+    <label class="small mute" for="pfCible" style="display:block;margin-top:14px">Poids visé (facultatif, kg)</label><input type="text" inputmode="decimal" id="pfCible" value="${P.poidsCible ? kg(P.poidsCible) : ''}" placeholder="ex. 78" style="margin-top:6px">`;
+  modal(`<div class="row"><div class="steps sp">${ETAPES.map((_, i) => `<i class="${i <= k ? 'on' : ''}"></i>`).join('')}</div>${P.ok ? '<button class="pill" data-a="fermerModal">Fermer</button>' : ''}</div>
+  <div style="margin-top:14px">${corpsHtml}</div>
+  <div class="row" style="margin-top:18px;gap:10px">${k ? '<button class="btn sec" style="flex:1" data-a="pfPrev">Retour</button>' : ''}<button class="btn" style="flex:2;margin:0" data-a="pfNext">${k === ETAPES.length - 1 ? 'Créer mon programme' : 'Continuer'}</button></div>`);
+}
+function lireChampsProfil() {
+  const n = $('#pfPrenom'); if (n) db.profil.prenom = n.value.trim().slice(0, 30);
+  const c = $('#pfCible'); if (c) { const x = parseFloat(c.value.replace(',', '.')); db.profil.poidsCible = x > 30 && x < 250 ? x : null; }
 }
 
 // ---------- Modales ----------
@@ -923,13 +1064,14 @@ document.addEventListener('click', async ev => {
   const a = t.dataset.a, v = t.dataset.v, i = +t.dataset.i, j = +t.dataset.j;
   if (t.tagName === 'INPUT' || t.tagName === 'SELECT') return;
   if (a === 'fermerModal' && ev.target !== t && t.classList.contains('modal')) return; // clic dans la feuille
+  if (a === 'fermerModal' && t.classList.contains('modal') && !db.profil.ok) return;
   switch (a) {
     case 'tab': state.detail = null; state.tab = v; render(); window.scrollTo(0, 0); break;
     case 'demarrer': creerSeance(prochaine()); break;
     case 'reprendre': state.tab = 'seance'; render(); break;
     case 'choisirSeance': modal(`<b>Choisir une séance</b>${PROGS[db.reglages.n].map((p, k) => `<button class="btn sec" style="margin-top:10px" data-a="startProg" data-v="${k}">${p.nom}</button>`).join('')}<button class="btn" style="margin-top:10px" data-a="startVide">Séance libre</button>`); break;
     case 'startProg': fermerModal(); creerSeance(PROGS[db.reglages.n][+v]); break;
-    case 'startVide': fermerModal(); creerSeance({ nom: 'Séance libre', ex: [] }); break;
+    case 'startVide': fermerModal(); creerSeance({ nom: 'Séance libre', ex: [] }, true); break;
     case 'reps': { const s = db.encours.ex[i].sets[j]; s.r = Math.max(0, Math.min(50, s.r + +v)); save(); render(); break; }
     case 'valider': {
       const s = db.encours.ex[i].sets[j]; s.f = !s.f;
@@ -946,6 +1088,7 @@ document.addEventListener('click', async ev => {
     case 'rest30': state.finRepos = Math.max(Date.now(), state.finRepos) + 30000; state.vibre = false; renderRepos(); break;
     case 'restSkip': state.finRepos = null; renderRepos(); break;
     case 'corpsMode': state.corps = v; render(); break;
+    case 'corpsFace': state.corpsFace = v === '1'; render(); break;
     case 'muscle': ficheMuscle(v); break;
     case 'cible': state.cibleAjout = false; modalCible(); break;
     case 'cibleAjout': state.cibleAjout = true; modalCible(); break;
@@ -988,6 +1131,17 @@ document.addEventListener('click', async ev => {
       const l = document.createElement('a'); l.href = url; l.download = `muscu-sauvegarde-${new Date().toISOString().slice(0, 10)}.json`; document.body.appendChild(l); l.click(); l.remove();
       setTimeout(() => URL.revokeObjectURL(url), 60000); break;
     }
+    case 'profil': state.etape = 0; modalProfil(); break;
+    case 'pfSet': { const [k2, v2] = v.split(':'); db.profil[k2] = v2; save(); modalProfil(); break; }
+    case 'pfTog': { const [k2, v2] = v.split(':'), l = db.profil[k2]; db.profil[k2] = l.includes(v2) ? l.filter(x => x !== v2) : [...l, v2]; save(); modalProfil(); break; }
+    case 'pfN': db.reglages.n = +v; db.reglages.jours = JOURS_DEFAUT[+v].slice(); save(); modalProfil(); break;
+    case 'pfPrev': lireChampsProfil(); state.etape = Math.max(0, (state.etape || 0) - 1); modalProfil(); break;
+    case 'pfNext': lireChampsProfil();
+      if ((state.etape || 0) < ETAPES.length - 1) { state.etape = (state.etape || 0) + 1; modalProfil(); }
+      else { const premier = !db.profil.ok; db.profil.ok = true; appliquerProfil(); save(); $('#modal').innerHTML = ''; state.tab = 'apercu'; render(); window.scrollTo(0, 0); toast(premier ? `Ton programme est prêt${db.profil.prenom ? ', ' + db.profil.prenom : ''} 💜` : 'Profil mis à jour'); }
+      break;
+    case 'iaPrep': demanderCoach(`Prépare ma séance d'aujourd'hui (${planSeance(prochaine()).nom}) selon mon objectif, ma fatigue et mon historique : pour chaque exercice, la charge et les reps à viser, et un point technique clé. Termine par une phrase de motivation.`); break;
+    case 'iaBilan': demanderCoach(`Fais mon bilan personnalisé : ce qui progresse, ce qui stagne, mes points faibles par rapport à mon objectif, et 3 actions concrètes pour la semaine prochaine.`); break;
     case 'chatSend': ev.preventDefault(); { const inp = $('#chatIn'); const q = inp.value; inp.value = ''; demanderCoach(q); } break;
     case 'chatQ': demanderCoach(v); break;
     case 'chatReset': db.chat = { msgs: [], contexte: null }; save(); render(); break;
@@ -1005,6 +1159,7 @@ document.addEventListener('change', ev => {
   if (a === 'poids') { const x = parseFloat(String(t.value).replace(',', '.')); db.encours.ex[+t.dataset.i].sets[+t.dataset.j].p = x >= 0 ? x : 0; save(); }
   else if (a === 'exo') { state.exo = t.value; render(); }
   else if (a === 'santeExport') { db.sante.export = t.checked; save(); }
+  else if (a === 'pluie') { db.ui.pluie = t.checked; save(); Pluie.maj(); }
   else if (a === 'heure' && t.value) { db.reglages.heure = t.value; save(); render(); }
   else if (a === 'duree') { db.reglages.duree = Math.max(15, Math.min(240, parseInt(t.value) || 75)); save(); }
   else if (a === 'import' && t.files[0]) {
@@ -1019,10 +1174,65 @@ document.addEventListener('submit', ev => { ev.preventDefault(); if (ev.target.c
 document.addEventListener('input', ev => { if (ev.target.id === 'rechExo') $('#listeExos').innerHTML = listeExos(ev.target.value); });
 
 // ============================================================
+//  Fond : pluie douce
+// ============================================================
+const Pluie = {
+  on: false, gouttes: [], raf: 0, last: 0,
+  init() {
+    this.c = $('#rain'); this.x = this.c.getContext('2d');
+    addEventListener('resize', () => this.taille());
+    document.addEventListener('visibilitychange', () => this.maj());
+    this.taille(); this.vitres(); this.maj();
+  },
+  taille() {
+    const dpr = Math.min(2, devicePixelRatio || 1);
+    this.W = innerWidth; this.H = innerHeight;
+    this.c.width = this.W * dpr; this.c.height = this.H * dpr;
+    this.x.setTransform(dpr, 0, 0, dpr, 0, 0);
+    this.gouttes = Array.from({ length: Math.round(this.W * this.H / 7000) }, () => this.goutte(true));
+  },
+  goutte(init) {
+    const z = Math.random();
+    return { x: Math.random() * this.W * 1.3 - this.W * 0.15, y: init ? Math.random() * this.H : -30 - Math.random() * 200, l: 10 + z * 22, v: 5 + z * 10, o: 0.05 + z * 0.2, w: 0.5 + z * 0.9 };
+  },
+  vitres() { // gouttes posées sur la vitre (dessinées une fois)
+    const c = $('#glass'), x = c.getContext('2d'), dpr = Math.min(2, devicePixelRatio || 1), W = innerWidth, H = innerHeight;
+    c.width = W * dpr; c.height = H * dpr; x.setTransform(dpr, 0, 0, dpr, 0, 0);
+    for (let i = 0; i < Math.round(W * H / 9000); i++) {
+      const gx = Math.random() * W, gy = Math.random() * H, r = 1 + Math.random() ** 3 * 5;
+      const g = x.createRadialGradient(gx - r * .3, gy - r * .3, 0, gx, gy, r);
+      g.addColorStop(0, 'rgba(255,255,255,.35)'); g.addColorStop(.6, 'rgba(200,180,255,.08)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+      x.fillStyle = g; x.beginPath(); x.ellipse(gx, gy, r, r * 1.15, 0, 0, Math.PI * 2); x.fill();
+    }
+  },
+  maj() {
+    const doit = db.ui.pluie && document.visibilityState === 'visible' && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+    document.body.classList.toggle('sans-pluie', !db.ui.pluie);
+    if (doit && !this.on) { this.on = true; this.raf = requestAnimationFrame(t => this.frame(t)); }
+    if (!doit) { this.on = false; cancelAnimationFrame(this.raf); if (!db.ui.pluie) this.x.clearRect(0, 0, this.W, this.H); }
+  },
+  frame(t) {
+    if (!this.on) return;
+    this.raf = requestAnimationFrame(tt => this.frame(tt));
+    if (t - this.last < 30) return; // ~30 i/s : doux pour la batterie
+    this.last = t;
+    const x = this.x, vent = 0.16; x.clearRect(0, 0, this.W, this.H); x.lineCap = 'round';
+    for (const d of this.gouttes) {
+      x.strokeStyle = `rgba(214,200,255,${d.o})`; x.lineWidth = d.w;
+      x.beginPath(); x.moveTo(d.x, d.y); x.lineTo(d.x + d.l * vent, d.y + d.l); x.stroke();
+      d.y += d.v * 1.6; d.x += d.v * 1.6 * vent;
+      if (d.y > this.H + 20) Object.assign(d, this.goutte(false));
+    }
+  },
+};
+
+// ============================================================
 //  Démarrage
 // ============================================================
 if (db.encours) state.tab = 'seance';
 render();
+Pluie.init();
+if (!db.profil.ok) { state.etape = 0; setTimeout(modalProfil, 300); }
 SP.callback();
 if (SP.connecte()) SP.maj();
 setInterval(() => { if (document.visibilityState === 'visible' && SP.connecte()) SP.maj(); }, 5000);
