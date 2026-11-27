@@ -1,6 +1,6 @@
 'use strict';
 {
-const VERSION = '8 (paysages)';
+const VERSION = '9 (coach à chaque série)';
 // ============================================================
 //  Données de base : muscles, exercices, programmes
 // ============================================================
@@ -603,7 +603,7 @@ async function demanderCoach(question) {
   if (!question || IA.busy) return;
   if (!db.ia.key) { toast('Ajoute ta clé API dans Réglages › Coach IA'); return; }
   const chat = db.chat;
-  if (!chat.msgs.length || !chat.contexte) chat.contexte = contexteIA();
+  if (!chat.msgs.length || !chat.contexte) { chat.contexte = contexteIA(); chat.systeme = SYSTEME; }
   chat.msgs.push({ role: 'user', content: question });
   IA.busy = true; IA.texte = ''; save();
   if (state.tab !== 'coach') { state.tab = 'coach'; state.detail = null; }
@@ -614,10 +614,12 @@ async function demanderCoach(question) {
     const stream = client.beta.messages.stream({
       model: 'claude-opus-5-5',
       max_tokens: 16000,
-      betas: ['server-side-fallback-2026-07-01'],
+      betas: ['server-side-fallback-2026-07-01', 'thinking-binding-controls-2026-08-01'],
       fallbacks: 'default',
+      // si l'app a été mise à jour en cours de conversation, l'API ignore l'ancien raisonnement au lieu d'échouer
+      thinking: { type: 'adaptive', block_binding: { prefix_mismatch_behavior: 'drop_block' } },
       output_config: { effort: 'medium' },
-      system: [{ type: 'text', text: SYSTEME }, { type: 'text', text: 'Données d\'entraînement de l\'utilisateur :\n' + chat.contexte }],
+      system: [{ type: 'text', text: chat.systeme || SYSTEME }, { type: 'text', text: 'Données d\'entraînement de l\'utilisateur :\n' + chat.contexte }],
       messages: chat.msgs.map(m => ({ role: m.role, content: m.content })),
     });
     stream.on('text', d => { IA.texte += d; majBulle(); });
@@ -782,7 +784,7 @@ function vueSeance() {
       <button class="chk ${st.f ? 'on' : ''}" data-a="valider" data-i="${i}" data-j="${j}" aria-label="Valider la série">✓</button></div>`;
     });
     h += `<div class="row" style="margin-top:6px"><button class="pill" data-a="ajoutSerie" data-i="${i}">+ Série</button>${e.sets.length > 1 ? `<button class="pill" data-a="retirerSerie" data-i="${i}">− Série</button>` : ''}</div>
-    <div class="sug"><span>💡</span><span class="sp">${esc(sug.msg)}</span></div><button class="pill" style="margin-top:8px;font-size:13px" data-a="askExo" data-i="${i}">Demander au coach IA</button></div>`;
+    ${e.tip ? `<div class="sug tipSerie" id="tip-${i}">${tipHtml(e.tip)}</div>` : `<div class="sug"><span>🎯</span><span class="sp">${esc(sug.msg)}</span></div>`}<button class="pill" style="margin-top:8px;font-size:13px" data-a="askExo" data-i="${i}">Demander au coach IA</button></div>`;
   });
   h += `<button class="btn sec" data-a="pickExo">+ Ajouter un exercice</button><button class="btn sec" data-a="cibleAjout">+ Ajouter par muscle</button>`;
   return h;
@@ -852,6 +854,55 @@ function relatif(t) {
   return j === 0 ? "aujourd'hui" : j === 1 ? 'hier' : `il y a ${j} jours`;
 }
 const debutJour = t => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); };
+
+// ---------- Conseil après chaque série ----------
+function conseilSerie(i, j) {
+  const e = db.encours.ex[i], ex = EX[e.id], s = e.sets[j], suiv = e.sets.slice(j + 1).find(x => !x.f);
+  const inc = ex.inc || 0, prochaineCharge = p => suiv && !suiv.f && suiv.p === s.p ? (suiv.p = p, ' (déjà réglé pour la suivante)') : '';
+  let txt;
+  if (!suiv) txt = `Dernière série de ${ex.nom} ✅ ${s.r >= ex.max ? 'Objectif atteint : la charge montera la prochaine fois.' : 'Bien joué, passe à la suite.'}`;
+  else if (inc && s.r >= ex.max + 2) txt = `Trop facile (${s.r} reps) : passe à ${kg(s.p + inc)} kg${prochaineCharge(s.p + inc)}.`;
+  else if (s.r >= ex.max) txt = `Haut de fourchette atteint 💪 Garde ${kg(s.p)} kg et vise encore ${ex.max} reps.`;
+  else if (s.r >= ex.min) txt = `Bonne série (${s.r} reps). Garde ${kg(s.p)} kg et vise ${Math.min(ex.max, s.r + 1)} reps.`;
+  else if (inc && s.p > 0) { const n = Math.max(0, Math.round(s.p * .9 / inc) * inc); txt = `Un peu lourd (${s.r} < ${ex.min} reps) : baisse à ${kg(n)} kg${prochaineCharge(n)}.`; }
+  else txt = `${s.r} reps : sous l'objectif (${ex.min}), récupère bien et garde une technique propre.`;
+  if (suiv && zoneDe(e.id).length && s.r < ex.min) txt += ' Zone sensible : ne force pas.';
+  return txt;
+}
+async function conseilSerieIA(i, j) {
+  const e = db.encours.ex[i], ex = EX[e.id], s = e.sets[j], P = db.profil;
+  const hist = historique(e.id).slice(-2).map(h => `${fmtDate(h.date, { day: 'numeric', month: 'short' })} : ${resume(h.e)}`).join(' | ') || 'première fois';
+  const restantes = e.sets.filter(x => !x.f).length;
+  const prompt = `Profil : objectif « ${OBJECTIFS[P.objectif][0]} », niveau ${NIVEAUX[P.niveau][0].toLowerCase()}${P.zones.length ? ', zones sensibles : ' + P.zones.map(z => ZONES[z][0]).join(', ') : ''}.
+Exercice : ${ex.nom} (objectif ${ex.min}-${ex.max} reps, incrément ${kg(inc0(ex))} kg, repos ${Math.round(ex.repos / 60 * 10) / 10} min).
+Historique : ${hist}.
+Aujourd'hui : ${e.sets.map((x, k) => `S${k + 1} ${x.f ? kg(x.p) + ' kg × ' + x.r : 'à faire (' + kg(x.p) + ' kg prévu)'}`).join(', ')}.
+Série qui vient d'être faite : S${j + 1} = ${kg(s.p)} kg × ${s.r} reps. Séries restantes : ${restantes}.
+Donne-moi UN conseil pour la suite, en 2 phrases maximum (30 mots) : la charge et les reps pour la prochaine série (ou un bilan si c'est fini), puis un point technique ou une phrase de motivation.`;
+  try {
+    const A = await chargerSDK();
+    const client = new A({ apiKey: db.ia.key, dangerouslyAllowBrowser: true });
+    const rep = await client.beta.messages.create({
+      model: 'claude-opus-5-5',
+      max_tokens: 2000,
+      betas: ['server-side-fallback-2026-07-01'],
+      fallbacks: 'default',
+      output_config: { effort: 'low' },
+      system: 'Tu es un coach de musculation qui parle français et tutoie. Tu donnes des conseils très courts, concrets et chiffrés pendant la séance, adaptés au profil. Pas de mise en forme, pas de liste. Sécurité : en cas de douleur, conseille de baisser la charge ou d\'arrêter.',
+      messages: [{ role: 'user', content: prompt }],
+    });
+    if (rep.stop_reason === 'refusal') return null;
+    return texteBloc(rep.content).trim() || null;
+  } catch (e) { return null; }
+}
+const inc0 = ex => ex.inc || 0;
+function majConseil(i) {
+  const e = db.encours && db.encours.ex[i], el = document.getElementById('tip-' + i);
+  if (!e || !e.tip) return;
+  if (el) el.innerHTML = tipHtml(e.tip);
+  const rt = $('#restTip'); if (rt && state.tipEx === i) rt.textContent = (e.tip.src === 'ia' ? '🤖 ' : '💡 ') + e.tip.txt;
+}
+const tipHtml = t => `<span>${t.src === 'ia' ? '🤖' : '💡'}</span><span class="sp">${esc(t.txt)}${t.attente ? ' <span class="dots"><i></i><i></i><i></i></span>' : ''}</span>`;
 
 // ---------- Coach IA ----------
 const QUESTIONS = ['Quelles charges pour ma prochaine séance ?', 'Analyse ma semaine', 'Je stagne, que faire ?', 'Comment progresser plus vite ?', 'Combien de protéines par jour ?'];
@@ -986,6 +1037,7 @@ function vueReglages() {
   <input type="text" id="iaKey" placeholder="sk-ant-…" autocomplete="off" autocapitalize="off" spellcheck="false">
   <button class="btn" style="margin-top:10px" data-a="iaKeySave">Activer le coach</button>
   <p class="small mute">La clé reste uniquement sur ce téléphone et n'est envoyée qu'à Anthropic. Fixe une limite de dépenses dans la console par sécurité.</p>`}</div>
+  ${db.ia.key ? `<div class="card"><label class="row"><span class="sp">Conseil du coach IA après chaque série <span class="small mute" style="display:block">Environ 1 centime par série. Sans IA, l'app donne quand même un conseil.</span></span><input type="checkbox" data-a="iaSerie" ${db.ia.serie !== false ? 'checked' : ''} style="width:24px;height:24px;accent-color:#a855f7"></label></div>` : ''}
   <h2>APPLE SANTÉ</h2><div class="card"><p class="small mute" style="margin-top:0">Une web app ne peut pas accéder directement à Santé : on passe par l'app <b>Raccourcis</b> d'Apple. Crée ces 2 raccourcis une seule fois :</p>
   <details><summary>1. « ${RACC_LIRE} » (Santé → Muscu)</summary><ol class="small">
   <li>Ouvre <b>Raccourcis</b> › <b>+</b>, renomme-le exactement <code>${RACC_LIRE}</code>.</li>
@@ -1050,6 +1102,8 @@ function renderRepos() {
   if (!state.finRepos || !db.encours) { el.style.display = 'none'; return; }
   el.style.display = 'block';
   const r = Math.max(0, Math.ceil((state.finRepos - Date.now()) / 1000));
+  const tipEl = $('#restTip'), et = db.encours.ex[state.tipEx];
+  if (tipEl) { const t = et && et.tip; tipEl.textContent = t ? (t.src === 'ia' ? '🤖 ' : '💡 ') + t.txt : ''; tipEl.style.display = t ? 'block' : 'none'; }
   $('#restTxt').textContent = r > 0 ? `Repos ${Math.floor(r / 60)}:${String(r % 60).padStart(2, '0')}` : "C'est reparti ! 💪";
   if (r === 0 && !state.vibre) { state.vibre = true; try { navigator.vibrate && navigator.vibrate(300); } catch (e) { } }
 }
@@ -1077,9 +1131,21 @@ document.addEventListener('click', async ev => {
     case 'startVide': fermerModal(); creerSeance({ nom: 'Séance libre', ex: [] }, true); break;
     case 'reps': { const s = db.encours.ex[i].sets[j]; s.r = Math.max(0, Math.min(50, s.r + +v)); save(); render(); break; }
     case 'valider': {
-      const s = db.encours.ex[i].sets[j]; s.f = !s.f;
-      if (s.f) { state.finRepos = Date.now() + EX[db.encours.ex[i].id].repos * 1000; state.vibre = false; }
-      save(); render(); break;
+      const e = db.encours.ex[i], s = e.sets[j]; s.f = !s.f;
+      if (s.f) {
+        state.finRepos = Date.now() + EX[e.id].repos * 1000; state.vibre = false;
+        const ia = db.ia.key && db.ia.serie !== false;
+        e.tip = { txt: conseilSerie(i, j), src: 'local', attente: ia }; state.tipEx = i;
+        if (ia) {
+          const jeton = e.tip;
+          conseilSerieIA(i, j).then(t => {
+            if (e.tip !== jeton) return; // une autre série a été validée entre-temps
+            e.tip = t ? { txt: t, src: 'ia' } : Object.assign(jeton, { attente: false });
+            save(); majConseil(i);
+          });
+        }
+      }
+      save(); render(); majConseil(i); break;
     }
     case 'ajoutSerie': { const sets = db.encours.ex[i].sets, l = sets[sets.length - 1] || { p: 0, r: EX[db.encours.ex[i].id].min }; sets.push({ p: l.p, r: l.r, f: false }); save(); render(); break; }
     case 'retirerSerie': db.encours.ex[i].sets.pop(); save(); render(); break;
@@ -1166,9 +1232,15 @@ document.addEventListener('click', async ev => {
 });
 document.addEventListener('change', ev => {
   const t = ev.target, a = t.dataset.a;
-  if (a === 'poids') { const x = parseFloat(String(t.value).replace(',', '.')); db.encours.ex[+t.dataset.i].sets[+t.dataset.j].p = x >= 0 ? x : 0; save(); }
+  if (a === 'poids') {
+    const x = parseFloat(String(t.value).replace(',', '.')), sets = db.encours.ex[+t.dataset.i].sets, j = +t.dataset.j;
+    sets[j].p = x >= 0 ? x : 0;
+    let copie = false; for (let k = j + 1; k < sets.length; k++) if (!sets[k].f && !sets[k].p) { sets[k].p = sets[j].p; copie = true; }
+    save(); if (copie) render();
+  }
   else if (a === 'exo') { state.exo = t.value; render(); }
   else if (a === 'santeExport') { db.sante.export = t.checked; save(); }
+  else if (a === 'iaSerie') { db.ia.serie = t.checked; save(); }
   else if (a === 'fondEco') { db.ui.eco = t.checked; save(); }
   else if (a === 'pluieSur') { db.ui.pluieSur = t.checked; save(); Fond.appliquer(); modalFond(); }
   else if (a === 'fondFichier' && t.files[0]) {

@@ -87,7 +87,9 @@ input:focus,select:focus{outline:2px solid var(--acc);outline-offset:0}
 #bottom{position:fixed;left:0;right:0;bottom:0;z-index:10;background:rgba(12,11,17,.86);-webkit-backdrop-filter:blur(24px) saturate(1.4);backdrop-filter:blur(24px) saturate(1.4);border-top:1px solid var(--line);padding-bottom:var(--sb)}
 #rest{display:none;max-width:640px;margin:0 auto;padding:10px 16px 0}
 #rest .in{display:flex;align-items:center;gap:10px;background:var(--grad);border-radius:16px;padding:8px 10px 8px 14px;color:#fff}
-#rest .pill{background:rgba(255,255,255,.18);border:0;color:#fff}
+#rest .pill{background:rgba(255,255,255,.18);border:0;color:#fff;flex:none}
+#restTip{font-size:13px;line-height:1.35;margin-top:3px;opacity:.95}
+.tipSerie{background:linear-gradient(135deg,rgba(168,85,247,.28),rgba(124,58,237,.18));border:1px solid rgba(216,180,254,.25);color:#f3e8ff}
 #mini{max-width:640px;margin:0 auto;display:none;align-items:center;gap:10px;padding:8px 16px 0}
 #mini img,#mini .art{width:40px;height:40px;border-radius:8px;background:var(--card2);flex:none;object-fit:cover}
 #mini .t{flex:1;overflow:hidden}
@@ -189,12 +191,12 @@ input[type=range]{width:100%;accent-color:#a855f7;margin:6px 0}
 <div id="bg" aria-hidden="true"><img id="bgImg" alt="" hidden><video id="bgVid" muted loop playsinline autoplay hidden></video><i class="lune"></i><i class="bk b1"></i><i class="bk b2"></i><i class="bk b3"></i><canvas id="aurora" hidden></canvas><canvas id="glass"></canvas><canvas id="rain"></canvas><i class="voile"></i></div>
 <div id="app"></div>
 <div id="bottom">
-  <div id="rest"><div class="in"><b class="timer sp" id="restTxt"></b><button class="pill" data-a="rest30">+30 s</button><button class="pill" data-a="restSkip">Passer</button></div></div>
+  <div id="rest"><div class="in"><div class="sp"><b class="timer" id="restTxt"></b><div id="restTip"></div></div><button class="pill" data-a="rest30">+30 s</button><button class="pill" data-a="restSkip">Passer</button></div></div>
   <div id="mini"></div>
   <nav id="nav"></nav>
 </div>
 <div id="toast"></div>
 <div id="modal"></div>
-<script src="app.js?v=8"></script>
+<script src="app.js?v=9"></script>
 </body>
 </html>
