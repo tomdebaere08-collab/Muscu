@@ -75,6 +75,9 @@ function load() {
   d.reglages = Object.assign({ n: 3, jours: [1, 3, 5], heure: '18:00', duree: 75 }, d.reglages || {});
   d.spotify = d.spotify || {};
   d.encours = d.encours || null;
+  d.ia = d.ia || {};
+  d.sante = d.sante || {};
+  d.chat = d.chat || { msgs: [], contexte: null };
   return d;
 }
 function save() { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) { toast('Stockage indisponible'); } }
@@ -483,12 +486,117 @@ function genererICS() {
 }
 
 // ============================================================
+//  Coach IA (Claude, appelé directement depuis le téléphone avec ta clé API)
+// ============================================================
+const SDK_URL = 'https://cdn.jsdelivr.net/npm/@anthropic-ai/sdk@1.8.0/+esm';
+let Anthropic = null;
+async function chargerSDK() { if (!Anthropic) Anthropic = (await import(SDK_URL)).default; return Anthropic; }
+const SYSTEME = `Tu es le coach de musculation personnel intégré à l'app « Muscu ». Tu parles français et tu tutoies l'utilisateur, avec un ton direct, bienveillant et motivant.
+Appuie-toi d'abord sur ses données d'entraînement (fournies plus bas) pour donner des conseils concrets et chiffrés : charges en kg, séries × répétitions, temps de repos, jours de repos.
+Logique de l'app, à respecter : double progression. On garde une charge jusqu'à réussir le haut de la fourchette de répétitions sur toutes les séries, puis on ajoute l'incrément de l'exercice. Deux séances de suite sous le bas de la fourchette → décharge de 10 %. 10 à 20 séries par muscle et par semaine. Si tu proposes autre chose, explique pourquoi.
+Les « suggestions de l'app » dans les données sont calculées automatiquement : tu peux les confirmer ou les ajuster si l'historique le justifie.
+Sécurité : en cas de douleur articulaire, de blessure ou de symptôme inhabituel, conseille de réduire la charge et de consulter un professionnel de santé. Pas de conseils médicaux ni de dopage.
+Format : l'écran est celui d'un téléphone. Réponds en 3 à 10 lignes, avec des listes à puces « - » si utile et **gras** pour les chiffres clés. Pas de tableaux ni de titres. Si une donnée manque, dis-le et propose une estimation prudente.`;
+function contexteIA() {
+  const r = db.reglages, f = finies(), now = Date.now();
+  const P = db.poids.slice().sort((a, b) => a.d - b.d);
+  const jours = r.jours.map(j => ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'][j]).join(', ');
+  let t = `Date du jour : ${fmtDate(now, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}.\n`;
+  t += `Programme : ${r.n} séances/semaine (${PROGS[r.n].map(p => p.nom).join(', ')}), jours prévus : ${jours}, à ${r.heure}, ${r.duree} min.\n`;
+  t += P.length ? `Poids corporel : ${kg(P[P.length - 1].kg)} kg (${P.length > 1 ? `${kg(P[0].kg)} kg le ${fmtDate(P[0].d, { day: 'numeric', month: 'short' })}` : 'une seule mesure'}).\n` : 'Poids corporel : inconnu.\n';
+  t += `Séances terminées : ${f.length} au total, ${f.filter(s => now - s.date < 28 * DAY).length} sur les 4 dernières semaines, ${f.filter(s => s.date >= debutSemaine()).length} cette semaine.\n`;
+  t += `Prochaine séance prévue : ${prochaine().nom}.\n\nHistorique par exercice (3 dernières séances, charge×reps) et suggestion de l'app :\n`;
+  const ids = [...new Set([...f.flatMap(s => s.ex.map(e => e.id)), ...PROGS[r.n].flatMap(p => p.ex.map(x => x[0]))])].filter(id => EX[id]);
+  ids.forEach(id => {
+    const ex = EX[id], h = historique(id).slice(-3), sug = suggestion(ex);
+    t += `- ${ex.nom} (objectif ${ex.min}-${ex.max} reps, +${kg(ex.inc)} kg) : ${h.length ? h.map(x => `${fmtDate(x.date, { day: 'numeric', month: 'short' })} ${resume(x.e)}`).join(' | ') : 'jamais fait'} → suggestion : ${sug.p ? kg(sug.p) + ' kg × ' + sug.r : sug.r + ' reps'}\n`;
+  });
+  const v = seriesParMuscle(), fa = fatigue();
+  t += `\nSéries par muscle sur 7 jours : ${M.map(m => `${MUSCLES[m]} ${kg(v[m] || 0)}`).join(', ')}.\n`;
+  t += `État de récupération : ${M.map(m => `${MUSCLES[m]} ${STATUTS[statut(fa[m] || 0)][0].toLowerCase()}`).join(', ')}.\n`;
+  if (db.encours) t += `\nSéance en cours : ${db.encours.nom} — ${db.encours.ex.map(e => `${EX[e.id].nom} ${resume(e) || 'pas encore commencé'}`).join(' | ')}.\n`;
+  return t;
+}
+const IA = { busy: false };
+function texteBloc(content) { return typeof content === 'string' ? content : content.filter(b => b.type === 'text').map(b => b.text).join(''); }
+async function demanderCoach(question) {
+  question = question.trim();
+  if (!question || IA.busy) return;
+  if (!db.ia.key) { toast('Ajoute ta clé API dans Réglages › Coach IA'); return; }
+  const chat = db.chat;
+  if (!chat.msgs.length || !chat.contexte) chat.contexte = contexteIA();
+  chat.msgs.push({ role: 'user', content: question });
+  IA.busy = true; IA.texte = ''; save();
+  if (state.tab !== 'coach') { state.tab = 'coach'; state.detail = null; }
+  render(); scrollChat();
+  try {
+    const A = await chargerSDK();
+    const client = new A({ apiKey: db.ia.key, dangerouslyAllowBrowser: true });
+    const stream = client.beta.messages.stream({
+      model: 'claude-opus-5-5',
+      max_tokens: 16000,
+      betas: ['server-side-fallback-2026-07-01'],
+      fallbacks: 'default',
+      output_config: { effort: 'medium' },
+      system: [{ type: 'text', text: SYSTEME }, { type: 'text', text: 'Données d\'entraînement de l\'utilisateur :\n' + chat.contexte }],
+      messages: chat.msgs.map(m => ({ role: m.role, content: m.content })),
+    });
+    stream.on('text', d => { IA.texte += d; majBulle(); });
+    const fin = await stream.finalMessage();
+    if (fin.stop_reason === 'refusal') {
+      chat.msgs.pop();
+      toast('Le coach ne peut pas répondre à cette question. Reformule-la.');
+    } else {
+      chat.msgs.push({ role: 'assistant', content: fin.content }); // renvoyé tel quel aux tours suivants
+      if (fin.stop_reason === 'max_tokens') toast('Réponse coupée : pose une question plus précise');
+    }
+  } catch (e) {
+    chat.msgs.pop();
+    const A = Anthropic;
+    let msg = 'Le coach est indisponible. Réessaie.';
+    if (A && e instanceof A.AuthenticationError) msg = 'Clé API invalide : vérifie-la dans Réglages › Coach IA.';
+    else if (A && e instanceof A.PermissionDeniedError) msg = "Ta clé API n'a pas accès à ce modèle.";
+    else if (A && e instanceof A.RateLimitError) msg = 'Trop de demandes, attends une minute.';
+    else if (A && e instanceof A.APIConnectionError) msg = 'Pas de connexion internet.';
+    else if (A && e instanceof A.APIError && e.status === 402) msg = 'Crédit API épuisé : recharge ton compte Anthropic.';
+    else if (A && e instanceof A.APIError) msg = `Erreur ${e.status} : ${e.message}`;
+    else if (!A) msg = 'Impossible de charger le coach (connexion ?).';
+    toast(msg);
+  }
+  IA.busy = false; IA.texte = ''; save(); if (state.tab === 'coach') { render(); scrollChat(); }
+}
+function mdLite(t) {
+  return esc(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').split('\n').map(l => /^\s*[-•]\s+/.test(l) ? `<div class="li">${l.replace(/^\s*[-•]\s+/, '')}</div>` : l ? `<div>${l}</div>` : '<div class="gap"></div>').join('');
+}
+function majBulle() { const el = $('#bulleLive'); if (el) { el.innerHTML = IA.texte ? mdLite(IA.texte) : '<span class="dots"><i></i><i></i><i></i></span>'; scrollChat(); } }
+function scrollChat() { requestAnimationFrame(() => window.scrollTo(0, document.body.scrollHeight)); }
+
+// ============================================================
+//  Apple Santé (via l'app Raccourcis : une web app ne peut pas lire Santé directement)
+// ============================================================
+const RACC_ECRIRE = 'Muscu Poids', RACC_LIRE = 'Muscu Lire Poids';
+function lancerRaccourci(nom, texte) {
+  location.href = 'shortcuts://run-shortcut?name=' + encodeURIComponent(nom) + (texte != null ? '&input=text&text=' + encodeURIComponent(texte) : '');
+}
+async function collerPoidsSante() {
+  let txt = '';
+  try { txt = await navigator.clipboard.readText(); } catch (e) { toast("Autorise le collage, puis réessaie"); return; }
+  const m = String(txt).replace(',', '.').match(/\d+(\.\d+)?/), x = m ? parseFloat(m[0]) : NaN;
+  if (!(x > 25 && x < 300)) { toast('Aucun poids trouvé : lance d\'abord le raccourci « ' + RACC_LIRE + ' »'); return; }
+  const dernier = db.poids.slice().sort((a, b) => b.d - a.d)[0];
+  if (dernier && dernier.kg === x && Date.now() - dernier.d < DAY) toast(`Déjà à jour : ${kg(x)} kg`);
+  else { db.poids.push({ d: Date.now(), kg: x, src: 'sante' }); toast(`Poids importé depuis Santé : ${kg(x)} kg`); }
+  state.collerSante = false; save(); render();
+}
+
+// ============================================================
 //  Interface
 // ============================================================
 const state = { tab: 'apercu', corps: 'fatigue', exo: null, finRepos: null, detail: null, spOuvrir: false };
 const TABS = [
   ['apercu', 'Aperçu', '<path d="M12 3 2 11h3v9h5v-6h4v6h5v-9h3z"/>'],
   ['corps', 'Corps', '<circle cx="12" cy="4.5" r="2.5"/><path d="M5 8h14v2.5h-4.5V21H12v-6h-0v6H9.5V10.5H5z"/>'],
+  ['coach', 'Coach', '<path d="M12 3C6.5 3 2 6.8 2 11.5c0 2.4 1.2 4.6 3.1 6.1L4 21l4.2-2c1.2.4 2.5.6 3.8.6 5.5 0 10-3.8 10-8.5S17.5 3 12 3zm-3.5 9.8a1.3 1.3 0 1 1 0-2.6 1.3 1.3 0 0 1 0 2.6zm3.5 0a1.3 1.3 0 1 1 0-2.6 1.3 1.3 0 0 1 0 2.6zm3.5 0a1.3 1.3 0 1 1 0-2.6 1.3 1.3 0 0 1 0 2.6z"/>'],
   ['musique', 'Musique', '<path d="M9 3v11.6A3.5 3.5 0 1 0 11 18V8h7V3z"/>'],
   ['progres', 'Progrès', '<path d="M3 20h18v-2H3zm2-4 4-5 4 3 6-8 1.6 1.2-7.2 9.6-4-3-3 3.8z"/>'],
   ['reglages', 'Réglages', '<path d="M19.4 13a7.5 7.5 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7 7 0 0 0-1.7-1L15 3h-4l-.4 2.9a7 7 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.5 7.5 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1c.5.4 1.1.7 1.7 1L11 21h4l.4-2.9c.6-.3 1.2-.6 1.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z"/>'],
@@ -498,7 +606,7 @@ function render() {
   const app = $('#app');
   if (db.encours && state.tab === 'seance') app.innerHTML = vueSeance();
   else if (state.detail) app.innerHTML = vueDetail();
-  else app.innerHTML = ({ apercu: vueApercu, corps: vueCorps, musique: vueMusique, progres: vueProgres, reglages: vueReglages }[state.tab] || vueApercu)();
+  else app.innerHTML = ({ apercu: vueApercu, corps: vueCorps, coach: vueCoach, musique: vueMusique, progres: vueProgres, reglages: vueReglages }[state.tab] || vueApercu)();
   $('#nav').innerHTML = TABS.map(([id, l, p]) => `<button data-a="tab" data-v="${id}" class="${state.tab === id ? 'on' : ''}"><svg viewBox="0 0 24 24">${p}</svg>${l}</button>`).join('');
   renderMini(); renderRepos();
 }
@@ -565,7 +673,7 @@ function vueSeance() {
       <button class="chk ${st.f ? 'on' : ''}" data-a="valider" data-i="${i}" data-j="${j}" aria-label="Valider la série">✓</button></div>`;
     });
     h += `<div class="row" style="margin-top:6px"><button class="pill" data-a="ajoutSerie" data-i="${i}">+ Série</button>${e.sets.length > 1 ? `<button class="pill" data-a="retirerSerie" data-i="${i}">− Série</button>` : ''}</div>
-    <div class="sug"><span>💡</span><span>${esc(sug.msg)}</span></div></div>`;
+    <div class="sug"><span>💡</span><span class="sp">${esc(sug.msg)}</span></div><button class="pill" style="margin-top:8px;font-size:13px" data-a="askExo" data-i="${i}">Demander au coach IA</button></div>`;
   });
   h += `<button class="btn sec" data-a="pickExo">+ Ajouter un exercice</button><button class="btn sec" data-a="cibleAjout">+ Ajouter par muscle</button>`;
   return h;
@@ -631,6 +739,22 @@ function relatif(t) {
   return j === 0 ? "aujourd'hui" : j === 1 ? 'hier' : `il y a ${j} jours`;
 }
 const debutJour = t => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); };
+
+// ---------- Coach IA ----------
+const QUESTIONS = ['Quelles charges pour ma prochaine séance ?', 'Analyse ma semaine', 'Je stagne, que faire ?', 'Comment progresser plus vite ?', 'Combien de protéines par jour ?'];
+function vueCoach() {
+  let h = `<div class="hello">Intelligence artificielle</div><div class="row"><h1 class="sp">Coach IA</h1>${db.chat.msgs.length ? '<button class="pill" data-a="chatReset">Nouvelle conversation</button>' : ''}</div>`;
+  if (!db.ia.key) return h + `<div class="card hero"><div class="kicker">ACTIVER LE COACH</div><p style="margin:6px 0 12px">Pose tes questions sur tes charges, ta progression ou ta récupération. Le coach connaît tout ton historique.</p><button class="btn" data-a="tab" data-v="reglages">Configurer (2 min)</button></div>`;
+  const msgs = db.chat.msgs;
+  if (!msgs.length && !IA.busy) h += `<div class="card hero"><div class="kicker">TON COACH PERSONNEL</div><p style="margin:6px 0 0">Il voit tes séances, tes charges, ta fatigue musculaire et ton poids. Demande-lui par exemple :</p></div>`;
+  h += '<div class="chat">' + msgs.map(m => m.role === 'user' ? `<div class="bul moi">${esc(m.content)}</div>` : `<div class="bul ia">${mdLite(texteBloc(m.content))}</div>`).join('');
+  if (IA.busy) h += `<div class="bul ia" id="bulleLive">${IA.texte ? mdLite(IA.texte) : '<span class="dots"><i></i><i></i><i></i></span>'}</div>`;
+  h += '</div>';
+  if (!IA.busy) h += `<div class="chips" style="margin:6px 0 12px">${QUESTIONS.map(q => `<button class="chip" style="padding:8px 12px" data-a="chatQ" data-v="${esc(q)}">${esc(q)}</button>`).join('')}</div>`;
+  h += `<form class="ask" data-a="noop"><input type="text" id="chatIn" placeholder="Pose ta question au coach…" autocomplete="off" enterkeyhint="send" ${IA.busy ? 'disabled' : ''}><button class="send" data-a="chatSend" aria-label="Envoyer" ${IA.busy ? 'disabled' : ''}><svg viewBox="0 0 24 24"><path d="M3 20.5 21 12 3 3.5 3 10l12 2-12 2z"/></svg></button></form>
+  <p class="small mute" style="text-align:center">Conseils générés par IA, vérifie-les et écoute ton corps.</p>`;
+  return h;
+}
 
 // ---------- Musique ----------
 function vueMusique() {
@@ -703,7 +827,9 @@ function vueProgres() {
   const P = db.poids.slice().sort((a, b) => a.d - b.d);
   h += `<h2>POIDS CORPOREL</h2><div class="card">${chart([{ col: '#7dd3fc', pts: P.map(p => ({ x: p.d, y: p.kg })) }], 150)}
   <div class="row" style="margin-top:10px"><input type="text" inputmode="decimal" placeholder="Ton poids (kg)" id="poidsIn" aria-label="Poids en kg"><button class="pill on" data-a="ajoutPoids" style="min-height:44px">Ajouter</button></div>
-  ${P.length ? `<p class="small mute">Actuel : ${kg(P[P.length - 1].kg)} kg</p>` : ''}</div>`;
+  ${P.length ? `<p class="small mute">Actuel : ${kg(P[P.length - 1].kg)} kg${P[P.length - 1].src === 'sante' ? ' · depuis Santé' : ''}</p>` : ''}
+  <div class="row" style="margin-top:10px"><button class="btn sec" data-a="santeLire" style="min-height:46px">❤️ Importer depuis Santé</button></div>
+  ${state.collerSante ? '<button class="btn" style="margin-top:10px" data-a="santeColler">Coller le poids de Santé</button>' : ''}</div>`;
   return h;
 }
 function vueDetail() {
@@ -736,6 +862,24 @@ function vueReglages() {
   </ol>
   <input type="text" id="clientId" placeholder="Client ID" value="${esc(SP.c.clientId || '')}" autocomplete="off" autocapitalize="off" spellcheck="false">
   <button class="btn sp" data-a="spSaveLogin" style="margin-top:10px">Enregistrer et se connecter</button>`}</div>
+  <h2>COACH IA</h2><div class="card">${db.ia.key ? `<p style="margin-top:0">✅ Coach activé <span class="small mute">(clé …${esc(db.ia.key.slice(-4))})</span></p><button class="btn red" data-a="iaKeyDel">Retirer la clé</button>` : `
+  <p class="small mute" style="margin-top:0">Le coach utilise Claude d'Anthropic avec ta propre clé API (paiement à l'usage, quelques centimes par question).</p>
+  <ol class="small"><li>Crée un compte sur <a href="https://console.anthropic.com" target="_blank" rel="noopener">console.anthropic.com</a> et ajoute un peu de crédit (Billing).</li><li>Va dans « API Keys » › « Create Key », puis copie la clé.</li><li>Colle-la ici :</li></ol>
+  <input type="text" id="iaKey" placeholder="sk-ant-…" autocomplete="off" autocapitalize="off" spellcheck="false">
+  <button class="btn" style="margin-top:10px" data-a="iaKeySave">Activer le coach</button>
+  <p class="small mute">La clé reste uniquement sur ce téléphone et n'est envoyée qu'à Anthropic. Fixe une limite de dépenses dans la console par sécurité.</p>`}</div>
+  <h2>APPLE SANTÉ</h2><div class="card"><p class="small mute" style="margin-top:0">Une web app ne peut pas accéder directement à Santé : on passe par l'app <b>Raccourcis</b> d'Apple. Crée ces 2 raccourcis une seule fois :</p>
+  <details><summary>1. « ${RACC_LIRE} » (Santé → Muscu)</summary><ol class="small">
+  <li>Ouvre <b>Raccourcis</b> › <b>+</b>, renomme-le exactement <code>${RACC_LIRE}</code>.</li>
+  <li>Ajoute l'action <b>Rechercher des échantillons de santé</b> : type <b>Poids</b>, trier par <b>Date de début</b>, <b>Plus récent en premier</b>, limite <b>1</b>.</li>
+  <li>Ajoute l'action <b>Copier dans le presse-papiers</b>.</li>
+  <li>Dans Muscu : Progrès › <b>Importer depuis Santé</b>, reviens dans l'app et touche <b>Coller le poids de Santé</b>.</li></ol></details>
+  <details><summary>2. « ${RACC_ECRIRE} » (Muscu → Santé)</summary><ol class="small">
+  <li>Nouveau raccourci nommé exactement <code>${RACC_ECRIRE}</code>.</li>
+  <li>Ajoute <b>Obtenir les nombres de l'entrée</b>, avec « Entrée du raccourci ».</li>
+  <li>Ajoute <b>Enregistrer un échantillon de santé</b> : type <b>Poids</b>, valeur = <b>Nombres</b>, unité <b>kg</b>.</li>
+  <li>Active l'option ci-dessous : chaque poids saisi dans Muscu sera ajouté à Santé.</li></ol></details>
+  <label class="row" style="margin-top:12px"><span class="sp">Envoyer mes pesées vers Santé</span><input type="checkbox" data-a="santeExport" ${db.sante.export ? 'checked' : ''} style="width:24px;height:24px;accent-color:#a855f7"></label></div>
   <h2>SAUVEGARDE</h2><div class="card"><p class="small mute" style="margin-top:0">Tes données restent sur ton téléphone. Fais une sauvegarde de temps en temps.</p>
   <button class="btn sec" data-a="export">Exporter mes données</button><label class="btn sec" style="margin-top:10px">Importer une sauvegarde<input type="file" accept="application/json,.json" data-a="import" hidden></label></div>
   <h2>LE COACH</h2><div class="card small mute">Reste sur une charge jusqu'à faire le haut de la fourchette de reps sur toutes les séries, puis augmente. Deux séances ratées de suite → décharge de 10 %.</div>`;
@@ -816,7 +960,8 @@ document.addEventListener('click', async ev => {
     case 'ajoutPoids': {
       const x = parseFloat(String($('#poidsIn').value).replace(',', '.'));
       if (!(x > 25 && x < 300)) { toast('Entre un poids valide'); break; }
-      db.poids.push({ d: Date.now(), kg: x }); save(); render(); toast('Poids enregistré'); break;
+      db.poids.push({ d: Date.now(), kg: x }); save(); render(); toast('Poids enregistré');
+      if (db.sante.export) lancerRaccourci(RACC_ECRIRE, kg(x)); break;
     }
     case 'prog': db.reglages.n = +v; db.reglages.jours = JOURS_DEFAUT[+v].slice(); save(); render(); break;
     case 'jour': { const x = +v, js = db.reglages.jours; db.reglages.jours = js.includes(x) ? js.filter(y => y !== x) : [...js, x]; save(); render(); break; }
@@ -838,11 +983,19 @@ document.addEventListener('click', async ev => {
     case 'spPrev': SP.prev(); break;
     case 'spRefreshPl': SP.playlists = null; render(); break;
     case 'export': {
-      const txt = JSON.stringify({ ...db, spotify: { clientId: db.spotify.clientId } }, null, 1);
+      const txt = JSON.stringify({ ...db, spotify: { clientId: db.spotify.clientId }, ia: {} }, null, 1);
       const url = URL.createObjectURL(new Blob([txt], { type: 'application/json' }));
       const l = document.createElement('a'); l.href = url; l.download = `muscu-sauvegarde-${new Date().toISOString().slice(0, 10)}.json`; document.body.appendChild(l); l.click(); l.remove();
       setTimeout(() => URL.revokeObjectURL(url), 60000); break;
     }
+    case 'chatSend': ev.preventDefault(); { const inp = $('#chatIn'); const q = inp.value; inp.value = ''; demanderCoach(q); } break;
+    case 'chatQ': demanderCoach(v); break;
+    case 'chatReset': db.chat = { msgs: [], contexte: null }; save(); render(); break;
+    case 'askExo': { const e = db.encours.ex[i], ex = EX[e.id]; demanderCoach(`Pour ${ex.nom} aujourd'hui (séance en cours : ${resume(e) === '—' ? 'rien de validé' : resume(e)}), quelle charge et combien de reps je dois viser ? Explique en 3 lignes.`); break; }
+    case 'iaKeySave': { const k = $('#iaKey').value.trim(); if (!/^sk-ant-/.test(k)) { toast('La clé doit commencer par sk-ant-'); break; } db.ia.key = k; save(); render(); toast('Coach IA activé 🤖'); chargerSDK().catch(() => { }); break; }
+    case 'iaKeyDel': modalConfirm('Retirer la clé API du téléphone ?', 'Retirer', () => { delete db.ia.key; save(); render(); }); break;
+    case 'santeLire': state.collerSante = true; render(); lancerRaccourci(RACC_LIRE); break;
+    case 'santeColler': collerPoidsSante(); break;
     case 'confirmOk': fermerModal(); if (confirmCb) confirmCb(); confirmCb = null; break;
     case 'fermerModal': fermerModal(); break;
   }
@@ -851,16 +1004,18 @@ document.addEventListener('change', ev => {
   const t = ev.target, a = t.dataset.a;
   if (a === 'poids') { const x = parseFloat(String(t.value).replace(',', '.')); db.encours.ex[+t.dataset.i].sets[+t.dataset.j].p = x >= 0 ? x : 0; save(); }
   else if (a === 'exo') { state.exo = t.value; render(); }
+  else if (a === 'santeExport') { db.sante.export = t.checked; save(); }
   else if (a === 'heure' && t.value) { db.reglages.heure = t.value; save(); render(); }
   else if (a === 'duree') { db.reglages.duree = Math.max(15, Math.min(240, parseInt(t.value) || 75)); save(); }
   else if (a === 'import' && t.files[0]) {
     t.files[0].text().then(txt => {
       const d = JSON.parse(txt);
       if (!Array.isArray(d.sessions)) throw new Error();
-      const sp = db.spotify; localStorage.setItem(KEY, JSON.stringify(d)); db = load(); db.spotify = Object.assign(db.spotify, sp); save(); render(); toast('Sauvegarde importée');
+      const sp = db.spotify, ia = db.ia; localStorage.setItem(KEY, JSON.stringify(d)); db = load(); db.spotify = Object.assign(db.spotify, sp); db.ia = ia; save(); render(); toast('Sauvegarde importée');
     }).catch(() => toast('Fichier invalide'));
   }
 });
+document.addEventListener('submit', ev => { ev.preventDefault(); if (ev.target.classList.contains('ask')) { const inp = $('#chatIn'); const q = inp.value; inp.value = ''; demanderCoach(q); } });
 document.addEventListener('input', ev => { if (ev.target.id === 'rechExo') $('#listeExos').innerHTML = listeExos(ev.target.value); });
 
 // ============================================================
