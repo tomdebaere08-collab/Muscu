@@ -1,6 +1,6 @@
 'use strict';
 {
-const VERSION = '12 (composition)';
+const VERSION = '13 (analyse)';
 // ============================================================
 //  Données de base : muscles, exercices, programmes
 // ============================================================
@@ -597,7 +597,7 @@ function contexteIA() {
   const P = db.poids.slice().sort((a, b) => a.d - b.d);
   const jours = r.jours.map(j => ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'][j]).join(', ');
   const Pf = db.profil;
-  let t = `Profil : ${Pf.prenom || 'prénom inconnu'}, objectif « ${OBJECTIFS[Pf.objectif][0]} », niveau ${NIVEAUX[Pf.niveau][0].toLowerCase()}, entraînement ${Pf.materiel === 'maison' ? 'à la maison (haltères, poids du corps)' : 'en salle'}${Pf.priorites.length ? `, muscles prioritaires : ${Pf.priorites.map(m => MUSCLES[m]).join(', ')}` : ''}${Pf.zones.length ? `, zones sensibles : ${Pf.zones.map(z => ZONES[z][0]).join(', ')}` : ''}${Pf.poidsCible ? `, poids visé : ${kg(Pf.poidsCible)} kg` : ''}.
+  let t = `Profil : ${Pf.prenom || 'prénom inconnu'}${Pf.sexe ? ', ' + Pf.sexe : ''}${Pf.age ? ', ' + Pf.age + ' ans' : ''}${Pf.taille ? ', ' + Pf.taille + ' cm' : ''}, objectif « ${OBJECTIFS[Pf.objectif][0]} », niveau ${NIVEAUX[Pf.niveau][0].toLowerCase()}, entraînement ${Pf.materiel === 'maison' ? 'à la maison (haltères, poids du corps)' : 'en salle'}${Pf.priorites.length ? `, muscles prioritaires : ${Pf.priorites.map(m => MUSCLES[m]).join(', ')}` : ''}${Pf.zones.length ? `, zones sensibles : ${Pf.zones.map(z => ZONES[z][0]).join(', ')}` : ''}${Pf.poidsCible ? `, poids visé : ${kg(Pf.poidsCible)} kg` : ''}.
 `;
   t += `Date du jour : ${fmtDate(now, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}.\n`;
   t += `Programme : ${r.n} séances/semaine (${PROGS[r.n].map(p => p.nom).join(', ')}), jours prévus : ${jours}, à ${r.heure}, ${r.duree} min.\n`;
@@ -709,6 +709,7 @@ function render() {
   const app = $('#app');
   if (db.encours && state.tab === 'seance') app.innerHTML = vueSeance();
   else if (state.detail) app.innerHTML = vueDetail();
+  else if (state.analyse) app.innerHTML = vueAnalyse();
   else app.innerHTML = ({ apercu: vueApercu, corps: vueCorps, coach: vueCoach, musique: vueMusique, progres: vueProgres, reglages: vueReglages }[state.tab] || vueApercu)();
   $('#nav').innerHTML = TABS.map(([id, l, p]) => `<button data-a="tab" data-v="${id}" class="${state.tab === id ? 'on' : ''}"><svg viewBox="0 0 24 24">${p}</svg>${l}</button>`).join('');
   renderMini(); renderRepos();
@@ -760,6 +761,7 @@ function vueApercu() {
   if (!enc) h += p.ex.map(([id, n]) => { const ex = EX[id], s = suggestion(ex); return `<div class="row"><span class="sp">${ex.nom}</span><span class="mute small" style="font-variant-numeric:tabular-nums">${n} × ${s.r}${s.p ? ' · ' + kg(s.p) + ' kg' : ''}</span></div>`; }).join('');
   h += `</div><button class="btn" data-a="${enc ? 'reprendre' : 'demarrer'}">${ICO.play}${enc ? 'Reprendre la séance' : 'Commencer la séance'}</button>
   ${enc ? '' : `<div class="row" style="gap:10px;margin-top:10px"><button class="btn sec" data-a="choisirSeance">Autre séance</button><button class="btn sec" style="margin:0" data-a="cible">Séance ciblée</button></div>`}</div>`;
+  h += `<button class="card row" style="width:100%;text-align:left;color:inherit;font:inherit" data-a="analyse"><span class="ic" style="width:42px;height:42px;border-radius:14px;display:grid;place-items:center;background:var(--grad);flex:none"><svg viewBox="0 0 24 24" style="width:22px;height:22px;fill:none;stroke:#fff;stroke-width:2;stroke-linecap:round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></span><span class="sp"><b>Mon analyse complète</b><span class="small mute" style="display:block">${esc(analyse().resume.slice(0, 2).join(' · ') || 'Ta situation et ton plan d\'action')}</span></span><span class="mute">›</span></button>`;
   h += `<div class="card"><div class="row">${anneau(faitesSem, db.reglages.n)}<div class="sp"><div class="b">Objectif de la semaine</div><div class="small mute">${faitesSem >= db.reglages.n ? 'Atteint, bravo !' : `Encore ${db.reglages.n - faitesSem} séance(s)`}</div></div></div><div class="week">`;
   for (let i = 0; i < 7; i++) {
     const d = new Date(deb + i * DAY + 3600000), fait = f.some(s => new Date(s.date).toDateString() === d.toDateString());
@@ -1195,6 +1197,123 @@ function modalCompo(mode) {
   <button class="btn sec" style="margin-top:8px;min-height:44px" data-a="compoTexte">Importer le texte</button></div>`);
 }
 
+// ---------- Mon analyse complète (calculée sur l'appareil) ----------
+const mediane = a => { const b = a.slice().sort((x, y) => x - y), m = b.length >> 1; return b.length ? (b.length % 2 ? b[m] : (b[m - 1] + b[m]) / 2) : null; };
+function zoneGras(g, sexe) {
+  const Z = { homme: [[10, 'très sec'], [15, 'athlétique'], [20, 'en forme'], [25, 'moyen'], [99, 'élevé']], femme: [[18, 'très sec'], [23, 'athlétique'], [28, 'en forme'], [33, 'moyen'], [99, 'élevé']] };
+  const f = s => Z[s].find(([max]) => g < max)[1];
+  return sexe ? f(sexe) : `${f('homme')} pour un homme, ${f('femme')} pour une femme`;
+}
+function analyse() {
+  const P = db.profil, now = Date.now(), f = finies(), A = { blocs: [], actions: [], resume: [] };
+  const act = (prio, txt) => A.actions.push({ prio, txt });
+  // --- Composition
+  const C = compoTriee();
+  if (C.length) {
+    const med = mediane(C.map(c => c.gras)), der = C[C.length - 1];
+    const aberrantes = C.filter(c => Math.abs(c.gras - med) >= 2.5 && c !== der);
+    const fiables = C.filter(c => !aberrantes.includes(c) && c !== der);
+    const base = fiables.length ? mediane(fiables.map(c => c.gras)) : med;
+    const ecart = der.gras - base, eauMed = mediane(C.filter(c => c.eau != null).map(c => c.eau));
+    const derivees = C.filter(c => c.muscle != null).length >= 3 && Math.max(...C.filter(c => c.muscle != null).map(c => c.gras + c.muscle)) - Math.min(...C.filter(c => c.muscle != null).map(c => c.gras + c.muscle)) < 1.2;
+    const L = [];
+    L.push(`Ta masse grasse de référence est d'environ <b>${kg(base)} %</b> (médiane de tes ${fiables.length || C.length} mesures fiables) : niveau <b>${zoneGras(base, P.sexe)}</b>.`);
+    if (aberrantes.length) L.push(`${aberrantes.length > 1 ? 'Ces mesures semblent faussées' : 'Cette mesure semble faussée'} : ${aberrantes.map(c => `${fmtDate(c.d, { day: 'numeric', month: 'short' })} (${kg(c.gras)} %)`).join(', ')}. Un tel écart puis un retour à la normale vient presque toujours de l'hydratation ou des conditions de mesure.`);
+    if (Math.abs(ecart) >= 1.5) {
+      const deshyd = der.eau != null && eauMed != null && der.eau < eauMed - 1;
+      L.push(`Dernière mesure (${fmtDate(der.d, { day: 'numeric', month: 'short' })}) : <b>${kg(der.gras)} %</b>, soit ${ecart > 0 ? '+' : '−'}${kg(Math.abs(ecart))} point${Math.abs(ecart) >= 2 ? 's' : ''} par rapport à ta référence.${deshyd ? ` Ton eau corporelle était basse (${kg(der.eau)} % contre ${kg(eauMed)} % d'habitude) : la mesure a probablement été gonflée par une déshydratation.` : ''} <b>À confirmer</b> par une nouvelle mesure avant de conclure.`);
+      act(1, `Refais un scan dans les mêmes conditions que d'habitude (même heure, avant l'entraînement, sans gros repas dans les 2–3 h, bien hydraté la veille) pour confirmer le ${kg(der.gras)} %.`);
+    } else L.push(`Dernière mesure : <b>${kg(der.gras)} %</b>, cohérente avec ta référence : c'est stable.`);
+    if (derivees) L.push(`À savoir : sur ce scanner, masse grasse + masse musculaire ≈ ${kg(mediane(C.filter(c => c.muscle != null).map(c => c.gras + c.muscle)))} % à chaque fois. La « masse musculaire » est donc déduite de la masse grasse : quand elle baisse, ce n'est pas forcément du muscle perdu. <b>Le chiffre à suivre, c'est la masse grasse.</b>`);
+    const jours = Math.round((now - der.d) / DAY);
+    if (jours > 21) act(2, `Ta dernière mesure date de ${jours} jours : vise un scan toutes les 2 semaines.`);
+    A.blocs.push({ t: 'Composition corporelle', ic: 'scale', L });
+    A.resume.push(`Masse grasse de référence ~${kg(base)} %${Math.abs(ecart) >= 1.5 ? `, dernière mesure ${ecart > 0 ? 'en hausse' : 'en baisse'} à confirmer` : ', stable'}`);
+    A.base = base; A.der = der;
+    A.hausse = ecart >= 1.5; A.confirmee = A.hausse && C.length >= 2 && C[C.length - 2].gras - base >= 1.5;
+  } else act(3, 'Ajoute tes mesures de composition corporelle (Progrès › Composition) pour suivre ta masse grasse.');
+  // --- Poids
+  const Pd = db.poids.slice().sort((a, b) => a.d - b.d), pc = poidsActuel();
+  if (Pd.length) {
+    const L = [], m30 = Pd.filter(p => now - p.d < 30 * DAY), ref = Pd.filter(p => now - p.d >= 25 * DAY).pop();
+    L.push(`Poids actuel : <b>${kg(pc)} kg</b>${ref ? `, ${pc - ref.kg >= 0 ? '+' : '−'}${kg(Math.abs(pc - ref.kg))} kg en un mois` : ''}.`);
+    if (A.base) { const g = pc * (A.der.gras / 100); L.push(`Avec ${kg(A.der.gras)} % de masse grasse, ça fait environ <b>${kg(g)} kg de gras</b> et <b>${kg(pc - g)} kg de masse maigre</b> (muscles, os, eau, organes).`); }
+    if (P.taille) { const imc = pc / (P.taille / 100) ** 2; L.push(`IMC ${kg(imc)} : chez un sportif l'IMC surestime souvent, la masse grasse est plus parlante.`); }
+    if (P.poidsCible) L.push(`Objectif ${kg(P.poidsCible)} kg : encore ${kg(Math.abs(pc - P.poidsCible))} kg${Math.abs(pc - P.poidsCible) > 0.5 ? `, soit environ ${Math.ceil(Math.abs(pc - P.poidsCible) / (P.objectif === 'seche' ? .5 : .3))} semaines à un rythme sain` : ''}.`);
+    if (m30.length < 4) act(2, 'Pèse-toi 3 fois par semaine le matin à jeun : la moyenne de la semaine est bien plus fiable qu\'une pesée isolée.');
+    A.blocs.push({ t: 'Poids', ic: 'scale', L });
+  } else act(2, 'Ajoute ton poids (Progrès › Poids, ou import Santé) : il permet de calculer tes kilos de gras et de muscle, et tes calories.');
+  // --- Entraînement
+  if (f.length) {
+    const L = [], obj = db.reglages.n, s28 = f.filter(s => now - s.date < 28 * DAY).length, parSem = s28 / 4;
+    L.push(`Régularité : <b>${kg(parSem)} séance(s) par semaine</b> sur les 4 dernières semaines (objectif ${obj}).`);
+    if (parSem < obj - .5) act(1, `Ta priorité n°1 : la régularité. Vise tes ${obj} séances chaque semaine, même courtes : c'est ce qui fait progresser.`);
+    const progs = [], stag = [];
+    for (const id of new Set(f.flatMap(s => s.ex.map(e => e.id)))) {
+      const h = historique(id).filter(x => now - x.date < 70 * DAY); if (h.length < 2 || !EX[id]) continue;
+      const a = best1rm(h[0].e), b = best1rm(h[h.length - 1].e); if (!a) continue;
+      progs.push({ nom: EX[id].nom, g: (b - a) / a });
+      if (h.length >= 4 && Math.max(...h.slice(-3).map(x => best1rm(x.e))) <= Math.max(...h.slice(0, -3).map(x => best1rm(x.e)))) stag.push(EX[id].nom);
+    }
+    if (progs.length) {
+      const moy = progs.reduce((x, p) => x + p.g, 0) / progs.length, top = progs.sort((x, y) => y.g - x.g)[0];
+      L.push(`Force : <b>${moy >= 0 ? '+' : ''}${Math.round(moy * 100)} %</b> en moyenne sur ${progs.length} exercice(s) ces 10 dernières semaines. Meilleure progression : ${esc(top.nom)} (+${Math.round(top.g * 100)} %).`);
+      A.resume.push(`force ${moy >= 0 ? '+' : ''}${Math.round(moy * 100)} % en 10 semaines`);
+      if (A.base && A.der.gras - A.base >= 1.5 && moy > .03) L.push('Bon signe : ta force monte, donc ta masse musculaire n\'a très probablement pas baissé, quoi qu\'en dise le scanner.');
+    }
+    if (stag.length) { L.push(`Stagnation sur : ${stag.slice(0, 3).map(esc).join(', ')}.`); act(2, `Pour ${stag[0]} : passe 2 semaines sur une autre fourchette de reps (ex. 6–8 au lieu de 8–12) ou fais une semaine de décharge.`); }
+    const v = seriesParMuscle(7), faibles = ['pectoraux', 'dos', 'epaules', 'quadriceps', 'ischios', 'fessiers'].filter(m => (v[m] || 0) < 8);
+    if (f.filter(s => now - s.date < 7 * DAY).length >= 2 && faibles.length) L.push(`Muscles peu travaillés cette semaine (< 8 séries) : ${faibles.map(m => MUSCLES[m].replace(' (grand dorsal)', '').toLowerCase()).join(', ')}.`);
+    A.blocs.push({ t: 'Entraînement', ic: 'chart', L });
+    A.resume.unshift(`${kg(parSem)} séance(s)/semaine`);
+  } else act(1, 'Lance ta première séance (ou importe ton historique Basic-Fit) : l\'analyse de ta progression apparaîtra ici.');
+  // --- Nutrition
+  {
+    const L = [], o = P.objectif;
+    if (pc) {
+      const prot = o === 'seche' ? 2.2 : o === 'forme' ? 1.6 : 2;
+      L.push(`Protéines : <b>${Math.round(pc * prot)} g par jour</b> (${prot} g/kg), réparties sur 3–4 repas.`);
+      if (P.sexe && P.age && P.taille) {
+        const bmr = 10 * pc + 6.25 * P.taille - 5 * P.age + (P.sexe === 'homme' ? 5 : -161);
+        const tdee = bmr * (db.reglages.n >= 4 ? 1.55 : 1.45), ajust = A.confirmee && o !== 'seche' ? (o === 'forme' ? -300 : 0) : { seche: -350, muscle: 200, force: 150, forme: 0 }[o], cible = Math.round((tdee + ajust) / 50) * 50;
+        const lip = Math.round(pc * .9), glu = Math.round((cible - Math.round(pc * prot) * 4 - lip * 9) / 4);
+        L.push(`Maintien estimé : ~${Math.round(tdee / 50) * 50} kcal. Pour ton objectif « ${OBJECTIFS[o][0].toLowerCase()} » : <b>~${cible} kcal par jour</b> (${ajust > 0 ? '+' : ajust < 0 ? '−' : ''}${Math.abs(ajust) || ''}${ajust ? ' kcal' : 'maintien'}).`);
+        L.push(`Répartition indicative : ${Math.round(pc * prot)} g de protéines · ${lip} g de lipides · ${Math.max(0, glu)} g de glucides.`);
+        L.push('Ce sont des estimations : ajuste de ±150 kcal selon l\'évolution de ton poids moyen sur 2 semaines.');
+      } else L.push('Renseigne ton sexe, ton âge et ta taille (Réglages › Mon profil) pour obtenir tes calories et ta répartition.');
+    } else L.push('Ajoute ton poids pour obtenir tes besoins en protéines et en calories.');
+    A.blocs.push({ t: 'Nutrition', ic: 'food', L });
+  }
+  // --- Actions selon l'objectif
+  const o = P.objectif;
+  if (o === 'seche' || A.confirmee) {
+    act(2, 'Déficit léger : environ 300–400 kcal sous ton maintien, pas plus (sinon tu perds du muscle). Garde tes charges lourdes.');
+    act(3, 'Marche 8 000 à 10 000 pas par jour et ajoute 2 séances de 20–30 min de cardio léger par semaine.');
+  } else if (A.hausse) {
+    act(2, `Ne change pas encore ton alimentation : si la nouvelle mesure confirme la hausse, passe ${o === 'forme' ? 'en léger déficit (−300 kcal)' : 'au maintien (sans surplus)'} pendant 4 semaines, puis refais le point.`);
+    act(3, 'En attendant, vise 8 000 pas par jour : ça aide à garder la masse grasse sous contrôle sans freiner la prise de muscle.');
+  }
+  if (o === 'muscle') act(3, 'Léger surplus (+200 kcal) et 8 h de sommeil : la prise de muscle se fait surtout en dehors de la salle.');
+  if (o === 'force') act(3, 'Garde 3 min de repos sur les gros exercices et note chaque série : la force progresse par petits paliers.');
+  act(4, 'Mesure aussi ton tour de taille au nombril chaque semaine : si ton poids est stable et que ta taille diminue, tu perds du gras et tu gagnes du muscle.');
+  act(4, 'Dors 7 à 9 h et limite l\'alcool : le manque de sommeil fait stocker du gras et ralentit la récupération.');
+  A.actions.sort((a, b) => a.prio - b.prio);
+  return A;
+}
+function vueAnalyse() {
+  const A = analyse(), P = db.profil;
+  let h = `<div class="topbar"><button class="pill" data-a="fermerAnalyse">‹ Retour</button><b class="sp" style="text-align:center">Mon analyse</b><span style="width:70px"></span></div>
+  <div class="card hero"><div class="kicker">${esc(P.prenom ? P.prenom.toUpperCase() + ' · ' : '')}${OBJECTIFS[P.objectif][0].toUpperCase()}</div><div class="big" style="font-size:22px;margin:4px 0">Où tu en es</div>
+  <p style="margin:0">${A.resume.length ? A.resume.map(esc).join(' · ') : 'Ajoute des données pour une analyse complète.'}</p>
+  <p class="small mute" style="margin:8px 0 0">Calculée le ${fmtDate(Date.now(), { day: 'numeric', month: 'long' })} à partir de tes séances, de ton poids et de ta composition.</p></div>
+  <h2>TON PLAN D'ACTION</h2><div class="card"><ol style="margin:0;padding-left:20px">${A.actions.slice(0, 6).map(a => `<li style="margin:8px 0">${esc(a.txt)}</li>`).join('')}</ol></div>`;
+  for (const b of A.blocs) h += `<h2>${b.t.toUpperCase()}</h2><div class="card tip"><div class="ic" style="background:#b46cff1f">${icone(b.ic, '#c98bff')}</div><div class="sp">${b.L.map(l => `<p style="margin:0 0 8px">${l}</p>`).join('')}</div></div>`;
+  if (!P.sexe || !P.age || !P.taille) h += `<button class="btn sec" data-a="profil">Compléter mon profil (sexe, âge, taille)</button>`;
+  h += db.ia.key ? `<button class="btn" style="margin-top:12px" data-a="iaAnalyse">✨ Analyse approfondie par le coach IA</button>` : `<p class="small mute" style="text-align:center">Active le coach IA (Réglages) pour une analyse encore plus détaillée et un plan sur 8 semaines.</p>`;
+  h += `<p class="small mute" style="text-align:center">Conseils indicatifs, pas un avis médical.</p>`;
+  return h;
+}
+
 // ---------- Coach IA ----------
 const QUESTIONS = ['Quelles charges pour ma prochaine séance ?', 'Analyse ma semaine', 'Je stagne, que faire ?', 'Comment progresser plus vite ?', 'Combien de protéines par jour ?'];
 function vueCoach() {
@@ -1257,7 +1376,7 @@ function renderMini() {
 function vueProgres() {
   const f = finies();
   let h = '<div class="hello">Statistiques</div><h1>Progrès</h1>';
-  h += `<button class="btn sec" style="margin-bottom:12px" data-a="import">📥 Importer mes séances Basic-Fit</button>`;
+  h += `<button class="btn" style="margin-bottom:10px" data-a="analyse">📋 Mon analyse complète</button><button class="btn sec" style="margin-bottom:12px" data-a="import">📥 Importer mes séances Basic-Fit</button>`;
   if (!f.length) h += '<div class="card mute">Termine ta première séance ou importe ton historique pour voir ta progression.</div>';
   else {
     const ids = [...new Set(f.flatMap(s => s.ex.map(e => e.id)))].filter(id => EX[id]);
@@ -1371,7 +1490,10 @@ function modalProfil() {
   const carte = (a, v, on, titre, desc, ic) => `<button class="opt ${on ? 'on' : ''}" data-a="${a}" data-v="${v}">${ic ? `<span class="oi">${ic}</span>` : ''}<span class="sp"><b>${titre}</b><span class="small mute" style="display:block">${desc}</span></span><i>✓</i></button>`;
   let corpsHtml = '';
   if (e === 'prenom') corpsHtml = `<div class="big" style="margin:4px 0 6px">Bienvenue 👋</div><p class="mute">Quelques questions pour créer <b>ton</b> programme et des conseils vraiment adaptés à toi.</p>
-    <label class="small mute" for="pfPrenom">Ton prénom</label><input type="text" id="pfPrenom" value="${esc(P.prenom)}" placeholder="Ton prénom" autocomplete="given-name" style="margin-top:6px">`;
+    <label class="small mute" for="pfPrenom">Ton prénom</label><input type="text" id="pfPrenom" value="${esc(P.prenom)}" placeholder="Ton prénom" autocomplete="given-name" style="margin-top:6px">
+    <p class="small mute" style="margin:16px 0 6px">Pour situer ta masse grasse et calculer tes calories (facultatif) :</p>
+    <div class="seg" style="margin-bottom:10px">${[['homme', 'Homme'], ['femme', 'Femme'], ['', 'Non précisé']].map(([v, n]) => `<button data-a="pfSet" data-v="sexe:${v}" class="${(P.sexe || '') === v ? 'on' : ''}">${n}</button>`).join('')}</div>
+    <div class="row" style="gap:10px"><input type="text" inputmode="numeric" id="pfAge" value="${P.age || ''}" placeholder="Âge"><input type="text" inputmode="numeric" id="pfTaille" value="${P.taille || ''}" placeholder="Taille (cm)"></div>`;
   if (e === 'objectif') corpsHtml = `<div class="big">Ton objectif</div><div class="opts">${Object.entries(OBJECTIFS).map(([v, [t, d, ic]]) => carte('pfSet', 'objectif:' + v, P.objectif === v, t, d, ic)).join('')}</div>`;
   if (e === 'niveau') corpsHtml = `<div class="big">Ton niveau</div><div class="opts">${Object.entries(NIVEAUX).map(([v, [t, d]]) => carte('pfSet', 'niveau:' + v, P.niveau === v, t, d)).join('')}</div>`;
   if (e === 'materiel') corpsHtml = `<div class="big">Où t'entraînes-tu ?</div><div class="opts">${carte('pfSet', 'materiel:salle', P.materiel === 'salle', 'En salle', 'Barres, machines, poulies', '🏢')}${carte('pfSet', 'materiel:maison', P.materiel === 'maison', 'À la maison', 'Haltères, barre de traction, poids du corps', '🏠')}</div>`;
@@ -1386,6 +1508,8 @@ function modalProfil() {
 }
 function lireChampsProfil() {
   const n = $('#pfPrenom'); if (n) db.profil.prenom = n.value.trim().slice(0, 30);
+  const ag = $('#pfAge'); if (ag) { const x = parseInt(ag.value); db.profil.age = x >= 12 && x <= 95 ? x : null; }
+  const ta = $('#pfTaille'); if (ta) { const x = parseInt(ta.value); db.profil.taille = x >= 120 && x <= 230 ? x : null; }
   const c = $('#pfCible'); if (c) { const x = parseFloat(c.value.replace(',', '.')); db.profil.poidsCible = x > 30 && x < 250 ? x : null; }
 }
 
@@ -1431,7 +1555,7 @@ document.addEventListener('click', async ev => {
   if (a === 'fermerModal' && ev.target !== t && t.classList.contains('modal')) return; // clic dans la feuille
   if (a === 'fermerModal' && t.classList.contains('modal') && !db.profil.ok) return;
   switch (a) {
-    case 'tab': state.detail = null; state.tab = v; render(); window.scrollTo(0, 0); break;
+    case 'tab': state.detail = null; state.analyse = false; state.tab = v; render(); window.scrollTo(0, 0); break;
     case 'demarrer': creerSeance(prochaine()); break;
     case 'reprendre': state.tab = 'seance'; render(); break;
     case 'choisirSeance': modal(`<b>Choisir une séance</b>${PROGS[db.reglages.n].map((p, k) => `<button class="btn sec" style="margin-top:10px" data-a="startProg" data-v="${k}">${p.nom}</button>`).join('')}<button class="btn" style="margin-top:10px" data-a="startVide">Séance libre</button>`); break;
@@ -1511,6 +1635,9 @@ document.addEventListener('click', async ev => {
     case 'profil': state.etape = 0; modalProfil(); break;
     case 'fond': modalFond(); break;
     case 'majWidgets': majWidgets(); break;
+    case 'analyse': state.analyse = true; state.detail = null; render(); window.scrollTo(0, 0); break;
+    case 'fermerAnalyse': state.analyse = false; render(); window.scrollTo(0, 0); break;
+    case 'iaAnalyse': state.analyse = false; demanderCoach("Fais une analyse complète de ma situation (composition corporelle, poids, régularité, progression de mes charges, volume par muscle) par rapport à mon objectif, puis donne-moi un plan précis pour les 8 prochaines semaines : entraînement, calories et protéines, cardio, et quand refaire mes mesures. Sois concret et chiffré."); break;
     case 'compoAjout': modalCompo('ajout'); break;
     case 'compoImport': modalCompo('import'); break;
     case 'compoSave': {
@@ -1545,7 +1672,7 @@ document.addEventListener('click', async ev => {
       db.ui.fond = v; save(); Fond.appliquer(); modalFond(); render(); break;
     }
     case 'fondChoisir': { const inp = $('#fondFichier'); inp.accept = v + '/*'; inp.click(); break; }
-    case 'pfSet': { const [k2, v2] = v.split(':'); db.profil[k2] = v2; save(); modalProfil(); break; }
+    case 'pfSet': { lireChampsProfil(); const [k2, v2] = v.split(':'); db.profil[k2] = v2; save(); modalProfil(); break; }
     case 'pfTog': { const [k2, v2] = v.split(':'), l = db.profil[k2]; db.profil[k2] = l.includes(v2) ? l.filter(x => x !== v2) : [...l, v2]; save(); modalProfil(); break; }
     case 'pfN': db.reglages.n = +v; db.reglages.jours = JOURS_DEFAUT[+v].slice(); save(); modalProfil(); break;
     case 'pfPrev': lireChampsProfil(); state.etape = Math.max(0, (state.etape || 0) - 1); modalProfil(); break;
