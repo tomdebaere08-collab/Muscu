@@ -1,5 +1,5 @@
 // Cache hors-ligne : l'app fonctionne même sans réseau à la salle (sauf Spotify).
-const CACHE = 'muscu-v1';
+const CACHE = 'muscu-v2';
 const FICHIERS = ['./', 'index.html', 'app.js', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FICHIERS))); self.skipWaiting(); });
 self.addEventListener('activate', e => {
