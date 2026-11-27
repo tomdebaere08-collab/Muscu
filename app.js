@@ -1,6 +1,6 @@
 'use strict';
 {
-const VERSION = '11 (widgets)';
+const VERSION = '12 (composition)';
 // ============================================================
 //  Données de base : muscles, exercices, programmes
 // ============================================================
@@ -134,6 +134,7 @@ function load() {
   d = d || {};
   d.sessions = d.sessions || [];
   d.poids = d.poids || [];
+  d.compo = d.compo || [];
   d.reglages = Object.assign({ n: 3, jours: [1, 3, 5], heure: '18:00', duree: 75 }, d.reglages || {});
   d.spotify = d.spotify || {};
   d.encours = d.encours || null;
@@ -262,6 +263,14 @@ function rotation() {
   return progs.map((_, k) => progs[(i + k) % progs.length].nom);
 }
 
+function conseilCompo(C) {
+  const Cp = compoTriee();
+  if (Cp.length >= 2) {
+    const a = Cp[Cp.length - 1], b = Cp.filter(c => a.d - c.d > 20 * DAY).pop() || Cp[0], dg = a.gras - b.gras;
+    if (Math.abs(dg) >= 1.5) C(dg > 0 ? 'alert' : 'trend', dg > 0 ? '#f5c84b' : '#6ee7b7', `Masse grasse : ${dg > 0 ? '+' : '−'}${kg(Math.abs(dg))} pt`,
+      dg > 0 ? `Elle est passée de ${kg(b.gras)} à ${kg(a.gras)} %. Garde des protéines élevées, surveille les calories et ajoute 2 × 20 min de cardio par semaine. Vérifie aussi que la mesure a été faite dans les mêmes conditions.` : `Elle est passée de ${kg(b.gras)} à ${kg(a.gras)} %. Très bon travail, continue comme ça !`);
+  }
+}
 function conseils(now = Date.now()) {
   const res = [], f = finies(), obj = db.reglages.n, pc = poidsActuel();
   const prot = pc ? `${Math.round(pc * 1.6)}–${Math.round(pc * 2.2)} g` : '1,6–2,2 g/kg';
@@ -270,6 +279,7 @@ function conseils(now = Date.now()) {
     C('spark', '#b46cff', 'Bienvenue !', "Lance ta première séance. Commence léger : la technique d'abord, les charges ensuite. L'app ajustera tes charges automatiquement à chaque séance.");
     C('music', '#1ed760', 'Ta musique', 'Connecte Spotify dans Réglages pour piloter tes playlists sans quitter ta séance.');
     C('food', '#6ee7b7', 'Protéines', `Vise ${prot} de protéines par jour, réparties sur 3–4 repas.`);
+    conseilCompo(C);
     return res;
   }
   const deb = debutSemaine(now), fin = deb + 7 * DAY;
@@ -309,6 +319,7 @@ function conseils(now = Date.now()) {
   if (stag.length) C('pause', '#f5c84b', 'Stagnation', `Pas de progrès sur 3 séances : ${stag.slice(0, 3).join(', ')}. Essaie une autre fourchette de reps, dors plus ou fais une décharge.`);
   if (f.filter(s => now - s.date < 42 * DAY).length >= obj * 6 - 1)
     C('battery', '#c98bff', 'Semaine de décharge', "6 semaines d'entraînement régulier ! Une semaine à −40 % de volume (moins de séries, mêmes charges) relance la progression.");
+  conseilCompo(C);
   const P = db.poids.slice().sort((a, b) => a.d - b.d), ref = P.find(p => now - p.d < 30 * DAY);
   if (P.length >= 2 && ref && ref !== P[P.length - 1]) {
     const diff = P[P.length - 1].kg - ref.kg;
@@ -591,6 +602,9 @@ function contexteIA() {
   t += `Date du jour : ${fmtDate(now, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}.\n`;
   t += `Programme : ${r.n} séances/semaine (${PROGS[r.n].map(p => p.nom).join(', ')}), jours prévus : ${jours}, à ${r.heure}, ${r.duree} min.\n`;
   t += P.length ? `Poids corporel : ${kg(P[P.length - 1].kg)} kg (${P.length > 1 ? `${kg(P[0].kg)} kg le ${fmtDate(P[0].d, { day: 'numeric', month: 'short' })}` : 'une seule mesure'}).\n` : 'Poids corporel : inconnu.\n';
+  const Cp = compoTriee();
+  if (Cp.length) t += `Composition corporelle (${Cp.length} mesures) : ${Cp.slice(-6).map(c => `${fmtDate(c.d, { day: 'numeric', month: 'short', year: '2-digit' })} gras ${kg(c.gras)} %, muscle ${c.muscle == null ? '?' : kg(c.muscle)} %, eau ${c.eau == null ? '?' : kg(c.eau)} %`).join(' | ')}.
+`;
   t += `Séances terminées : ${f.length} au total, ${f.filter(s => now - s.date < 28 * DAY).length} sur les 4 dernières semaines, ${f.filter(s => s.date >= debutSemaine()).length} cette semaine.\n`;
   t += `Prochaine séance prévue : ${prochaine().nom}.\n\nHistorique par exercice (3 dernières séances, charge×reps) et suggestion de l'app :\n`;
   const ids = [...new Set([...f.flatMap(s => s.ex.map(e => e.id)), ...PROGS[r.n].flatMap(p => p.ex.map(x => x[0]))])].filter(id => EX[id]);
@@ -1116,6 +1130,71 @@ function apercuWidgets() {
 let scriptWidget = null;
 function chargerScriptWidget() { if (!scriptWidget) fetch('widget-scriptable.js', { cache: 'no-store' }).then(r => r.text()).then(t => scriptWidget = t).catch(() => { }); }
 
+// ---------- Composition corporelle (scanner Basic-Fit ou balance) ----------
+const COMPO = [['gras', 'Masse grasse', '#c98bff', -1], ['muscle', 'Masse musculaire', '#7dd3fc', 1], ['eau', 'Eau corporelle', '#6ee7b7', 1]];
+const compoTriee = () => db.compo.slice().sort((a, b) => a.d - b.d);
+function lireCompoTexte(txt) { // « 11-11-2026 11:18 24.0% 72.0% 53.3% » (masse grasse, musculaire, eau)
+  const res = [], re = /(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{2,4})(?:[^\d\n]{0,3}(\d{1,2})[:h](\d{2}))?/g;
+  const pos = []; let m; while ((m = re.exec(txt))) pos.push({ m, i: m.index, fin: re.lastIndex });
+  pos.forEach((p, k) => {
+    const bloc = txt.slice(p.fin, k + 1 < pos.length ? pos[k + 1].i : undefined);
+    const n = (bloc.match(/\d{1,2}(?:[.,]\d+)?(?=\s*%)|\d{1,2}[.,]\d+/g) || []).map(v => parseFloat(v.replace(',', '.')));
+    if (n.length < 3) return;
+    const [g, mu, e] = n, an = +p.m[3] < 100 ? 2000 + +p.m[3] : +p.m[3];
+    if (g < 3 || g > 60 || mu < 20 || mu > 95 || e < 30 || e > 80) return;
+    res.push({ d: new Date(an, p.m[2] - 1, +p.m[1], +(p.m[4] || 12), +(p.m[5] || 0)).getTime(), gras: g, muscle: mu, eau: e });
+  });
+  return res;
+}
+async function lireCompoIA(images) {
+  const A = await chargerSDK(), client = new A({ apiKey: db.ia.key, dangerouslyAllowBrowser: true });
+  const mesure = { type: 'object', properties: { date: { type: 'string', description: 'AAAA-MM-JJ' }, heure: { type: 'string', description: 'HH:MM, ou 12:00 si absente' }, gras: { type: 'number' }, muscle: { type: 'number' }, eau: { type: 'number' } }, required: ['date', 'heure', 'gras', 'muscle', 'eau'], additionalProperties: false };
+  const stream = client.beta.messages.stream({
+    model: 'claude-opus-5-5', max_tokens: 16000, betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default',
+    output_config: { effort: 'low', format: { type: 'json_schema', schema: { type: 'object', properties: { mesures: { type: 'array', items: mesure } }, required: ['mesures'], additionalProperties: false } } },
+    system: 'Tu lis des captures d\'écran de composition corporelle (scanner Basic-Fit, balance connectée…). Pour chaque mesure visible en entier : date, heure, % de masse grasse, % de masse musculaire, % d\'eau corporelle. Les dates affichées sont au format jour-mois-année. N\'invente rien ; ignore les mesures coupées.',
+    messages: [{ role: 'user', content: [...images.map(d => ({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: d } })), { type: 'text', text: 'Extrais toutes les mesures.' }] }],
+  });
+  const fin = await stream.finalMessage();
+  if (fin.stop_reason === 'refusal') return [];
+  return JSON.parse(texteBloc(fin.content)).mesures.map(x => { const [a, mo, j] = x.date.split('-').map(Number), [h, mi] = (x.heure || '12:00').split(':').map(Number); return { d: new Date(a, mo - 1, j, h || 12, mi || 0).getTime(), gras: x.gras, muscle: x.muscle, eau: x.eau }; }).filter(x => x.d && x.gras > 0);
+}
+function ajouterCompo(liste) {
+  let n = 0;
+  for (const x of liste) if (!db.compo.some(c => Math.abs(c.d - x.d) < 60000)) { db.compo.push(x); n++; }
+  save(); return n;
+}
+function sectionCompo() {
+  const C = compoTriee(), der = C[C.length - 1], av = C[C.length - 2], prem = C[0];
+  const delta = (k, ref, sens) => { if (!ref || der[k] == null || ref[k] == null) return ''; const d = der[k] - ref[k]; if (Math.abs(d) < .05) return '<span class="small mute">=</span>'; const bon = d * sens > 0; return `<span class="small" style="color:${bon ? '#6ee7b7' : '#ff8a9a'}">${d > 0 ? '▲' : '▼'} ${kg(Math.abs(d))}</span>`; };
+  let h = `<h2>COMPOSITION CORPORELLE</h2><div class="card">`;
+  if (!der) h += `<p class="mute small" style="margin-top:0">Suis ta masse grasse, ta masse musculaire et ton eau corporelle (scanner Basic-Fit, balance connectée…).</p>`;
+  else {
+    h += `<div class="small mute">Dernière mesure · ${fmtDate(der.d, { day: 'numeric', month: 'long', year: 'numeric' })}</div>
+    <div class="stat3">${COMPO.map(([k, n, c, sens]) => `<div><b style="color:${c}">${der[k] == null ? '–' : kg(der[k]) + ' %'}</b><span class="small mute" style="display:block">${n}</span>${delta(k, av, sens)}</div>`).join('')}</div>`;
+    if (C.length > 1) {
+      h += `<p class="small mute" style="margin:12px 0 4px">Depuis le ${fmtDate(prem.d, { day: 'numeric', month: 'short', year: 'numeric' })} : ${COMPO.map(([k, n, c, sens]) => `${n.toLowerCase()} ${delta(k, prem, sens) || '='}`).join(' · ')}</p>`;
+      h += COMPO.map(([k, n, c]) => `<div class="small" style="margin-top:12px;color:${c}">${n}</div>${chart([{ col: c, pts: C.filter(x => x[k] != null).map(x => ({ x: x.d, y: x[k] })) }], 110)}`).join('');
+    }
+    h += `<details style="margin-top:10px"><summary class="small">Toutes les mesures (${C.length})</summary><div class="list small">${C.slice().reverse().map(x => `<div class="row"><span class="sp">${fmtDate(x.d, { day: '2-digit', month: '2-digit', year: 'numeric' })} ${fmtHeure(x.d)}</span><span>${[x.gras, x.muscle, x.eau].map(v => v == null ? '–' : kg(v)).join(' · ')} %</span><button class="pill" style="min-height:30px;padding:2px 10px" data-a="compoSuppr" data-v="${x.d}" aria-label="Supprimer">✕</button></div>`).join('')}</div></details>`;
+  }
+  h += `<div class="row" style="gap:8px;margin-top:12px"><button class="btn sec" style="flex:1;min-height:46px" data-a="compoAjout">➕ Mesure</button><button class="btn sec" style="flex:1;min-height:46px;margin:0" data-a="compoImport">📥 Importer</button></div>
+  <p class="small mute" style="margin-bottom:0">Astuce : mesure-toi toujours dans les mêmes conditions (même heure, à jeun, avant l'entraînement) : l'hydratation fait varier ces chiffres.</p></div>`;
+  return h;
+}
+function modalCompo(mode) {
+  if (mode === 'ajout') return modal(`<div class="row"><div class="sp"><div class="kicker">COMPOSITION</div><div class="big">Nouvelle mesure</div></div><button class="pill" data-a="fermerModal">Fermer</button></div>
+    <label class="small mute" for="cD" style="display:block;margin-top:12px">Date</label><input type="date" id="cD" value="${new Date().toISOString().slice(0, 10)}" style="background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:11px;width:100%;font-size:16px;color:inherit">
+    ${COMPO.map(([k, n]) => `<label class="small mute" for="c_${k}" style="display:block;margin-top:10px">${n} (%)</label><input type="text" inputmode="decimal" id="c_${k}" placeholder="ex. 21,5">`).join('')}
+    <button class="btn" style="margin-top:16px" data-a="compoSave">Enregistrer</button>`);
+  modal(`<div class="row"><div class="sp"><div class="kicker">COMPOSITION</div><div class="big">Importer mes mesures</div></div><button class="pill" data-a="fermerModal">Fermer</button></div>
+  <input type="file" id="compoPhotosIn" accept="image/*" multiple hidden data-a="compoPhotosIn">
+  <button class="opt" style="margin-top:12px" data-a="compoPhotos"><span class="oi">📸</span><span class="sp"><b>Captures d'écran</b><span class="small mute" style="display:block">Écran « Composition corporelle » de l'app Basic-Fit, l'IA lit chaque mesure${db.ia.key ? '' : ' (nécessite le coach IA)'}</span></span></button>
+  <div class="opt" style="margin-top:10px;display:block"><b>📋 Coller du texte</b><span class="small mute" style="display:block">Une mesure par ligne : date, heure, masse grasse, masse musculaire, eau. Lu directement, sans IA.</span>
+  <textarea id="compoTexte" rows="6" placeholder="11-11-2026 11:18 24.0% 72.0% 53.3%" style="width:100%;margin-top:8px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px;color:inherit;font:inherit;font-size:16px"></textarea>
+  <button class="btn sec" style="margin-top:8px;min-height:44px" data-a="compoTexte">Importer le texte</button></div>`);
+}
+
 // ---------- Coach IA ----------
 const QUESTIONS = ['Quelles charges pour ma prochaine séance ?', 'Analyse ma semaine', 'Je stagne, que faire ?', 'Comment progresser plus vite ?', 'Combien de protéines par jour ?'];
 function vueCoach() {
@@ -1201,6 +1280,7 @@ function vueProgres() {
     }).join('')}</div>`;
     h += `<h2>HISTORIQUE</h2><div class="card list">${f.slice().reverse().map(s => `<div><button class="row" style="width:100%;text-align:left" data-a="detail" data-v="${s.id}"><div class="sp"><div class="b">${esc(s.nom)}</div><div class="small mute">${fmtDate(s.date)} · ${nbSeries(s)} séries · ${Math.round((s.duree || 0) / 60000)} min${s.src === 'import' ? ' · importée' : ''}</div></div><span class="mute">›</span></button></div>`).join('')}</div>`;
   }
+  h += sectionCompo();
   const P = db.poids.slice().sort((a, b) => a.d - b.d);
   h += `<h2>POIDS CORPOREL</h2><div class="card">${chart([{ col: '#7dd3fc', pts: P.map(p => ({ x: p.d, y: p.kg })) }], 150)}
   <div class="row" style="margin-top:10px"><input type="text" inputmode="decimal" placeholder="Ton poids (kg)" id="poidsIn" aria-label="Poids en kg"><button class="pill on" data-a="ajoutPoids" style="min-height:44px">Ajouter</button></div>
@@ -1431,6 +1511,22 @@ document.addEventListener('click', async ev => {
     case 'profil': state.etape = 0; modalProfil(); break;
     case 'fond': modalFond(); break;
     case 'majWidgets': majWidgets(); break;
+    case 'compoAjout': modalCompo('ajout'); break;
+    case 'compoImport': modalCompo('import'); break;
+    case 'compoSave': {
+      const v = k => parseFloat(($('#c_' + k).value || '').replace(',', '.')), d = $('#cD').value;
+      const x = { d: d ? new Date(d + 'T12:00').getTime() : Date.now(), gras: v('gras'), muscle: v('muscle'), eau: v('eau') };
+      if (!(x.gras > 2 && x.gras < 70)) { toast('Entre au moins ta masse grasse'); break; }
+      ['muscle', 'eau'].forEach(k => { if (!(x[k] > 0)) x[k] = null; });
+      ajouterCompo([x]); fermerModal(); render(); toast('Mesure enregistrée'); break;
+    }
+    case 'compoSuppr': modalConfirm('Supprimer cette mesure ?', 'Supprimer', () => { db.compo = db.compo.filter(c => c.d !== +v); save(); render(); }); break;
+    case 'compoTexte': {
+      const l = lireCompoTexte($('#compoTexte').value);
+      if (!l.length) { toast('Aucune mesure reconnue : date puis 3 pourcentages par ligne'); break; }
+      const n = ajouterCompo(l); fermerModal(); render(); toast(`${n} mesure(s) importée(s)${l.length > n ? ` (${l.length - n} déjà présentes)` : ''} 📈`); break;
+    }
+    case 'compoPhotos': if (!db.ia.key) { toast("Active d'abord le coach IA, ou colle tes mesures en texte"); break; } $('#compoPhotosIn').click(); break;
     case 'copierScript': {
       if (!scriptWidget) { toast('Chargement du script, réessaie dans 2 secondes'); chargerScriptWidget(); break; }
       navigator.clipboard.writeText(scriptWidget).then(() => toast('Script copié ✅ Colle-le dans Scriptable')).catch(() => toast('Copie impossible : ouvre ' + location.origin + location.pathname + 'widget-scriptable.js'));
@@ -1481,6 +1577,12 @@ document.addEventListener('change', ev => {
   }
   else if (a === 'exo') { state.exo = t.value; render(); }
   else if (a === 'santeExport') { db.sante.export = t.checked; save(); }
+  else if (a === 'compoPhotosIn' && t.files.length) {
+    const fichiers = [...t.files].slice(0, 12);
+    modal('<div style="text-align:center;padding:30px 0"><span class="dots"><i></i><i></i><i></i></span><p class="mute">Le coach lit tes mesures…</p></div>');
+    Promise.all(fichiers.map(imageEnBase64)).then(lireCompoIA).then(l => { const n = ajouterCompo(l); fermerModal(); render(); toast(l.length ? `${n} mesure(s) importée(s)${l.length > n ? `, ${l.length - n} déjà présentes` : ''} 📈` : 'Aucune mesure lue sur ces captures'); })
+      .catch(() => { fermerModal(); toast("La lecture a échoué, réessaie"); });
+  }
   else if (a === 'impSel') { state.imp.seances[+t.dataset.v].ok = t.checked; modalImport(); }
   else if (a === 'impPhotosIn' && t.files.length) {
     const fichiers = [...t.files].slice(0, 12);
