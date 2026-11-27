@@ -1,6 +1,6 @@
 'use strict';
 {
-const VERSION = '10 (import Basic-Fit)';
+const VERSION = '11 (widgets)';
 // ============================================================
 //  Données de base : muscles, exercices, programmes
 // ============================================================
@@ -806,6 +806,7 @@ function terminer() {
   db.sessions.push(s); db.encours = null; state.finRepos = null; save();
   state.tab = 'apercu'; render(); window.scrollTo(0, 0);
   toast(`Séance terminée 💪 ${nbSeries(s)} séries · ${kg(tonnage(s) / 1000)} t`);
+  if ((db.widget || {}).auto) setTimeout(majWidgets, 1500);
 }
 
 // ---------- Corps ----------
@@ -1075,6 +1076,46 @@ function importer() {
   toast(`${choisies.length} séance(s) importée(s) 📥`);
 }
 
+// ---------- Widgets d'écran d'accueil (via l'app Scriptable) ----------
+const cleJ = t => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+function donneesWidget() {
+  const f = finies(), prs = [], limite = Date.now() - 400 * DAY;
+  // jours où un record (1RM estimé) a été battu
+  const meilleurs = {};
+  for (const s of f) for (const e of s.ex) {
+    const v = best1rm(e); if (!v) continue;
+    if (meilleurs[e.id] && v > meilleurs[e.id] + .01 && s.src !== 'import') prs.push(cleJ(s.date));
+    meilleurs[e.id] = Math.max(meilleurs[e.id] || 0, v);
+  }
+  return { v: 1, nom: db.profil.prenom || '', objectif: db.reglages.n, jours: [...new Set(f.filter(s => s.date > limite).map(s => cleJ(s.date)))], prs, prochaine: planSeance(prochaine()).nom, maj: Date.now() };
+}
+function majWidgets() {
+  const d = encodeURIComponent(JSON.stringify(donneesWidget()));
+  db.widget = Object.assign(db.widget || {}, { maj: Date.now() }); save();
+  location.href = 'scriptable:///run/' + encodeURIComponent('Muscu Widget') + '?data=' + d;
+}
+function statsWidget() {
+  const d = donneesWidget(), jours = new Set(d.jours), obj = d.objectif, l0 = debutSemaine();
+  const nb = deb => { let n = 0; for (let i = 0; i < 7; i++) if (jours.has(cleJ(deb + i * DAY + 3600000))) n++; return n; };
+  const sem = nb(l0); let serie = sem >= obj ? 1 : 0;
+  for (let w = 1; w < 200; w++) { if (nb(l0 - w * 7 * DAY) >= obj) serie++; else break; }
+  return { jours, obj, sem, serie, records: d.prs.filter(k => k >= cleJ(l0)).length, l0 };
+}
+function apercuWidgets() {
+  const s = statsWidget(), auj = cleJ(Date.now());
+  let pts = '';
+  for (let l = 0; l < 6; l++) for (let c = 0; c < 7; c++) { const t = s.l0 - (5 - l) * 7 * DAY + c * DAY + 3600000, k = cleJ(t); pts += `<i class="${k === auj ? 'auj' : s.jours.has(k) ? 'on' : t > Date.now() ? 'fut' : ''}"></i>`; }
+  const f = Math.min(1, s.sem / s.obj), L = Math.PI * 40;
+  return `<div class="wgrid">
+  <div class="wid"><div class="wdots">${pts}</div></div>
+  <div class="wid"><span class="wpt">●</span><b class="wbig">${s.serie}</b><span>semaine${s.serie > 1 ? 's' : ''} d'affilée</span></div>
+  <div class="wid"><b>${s.sem} séance${s.sem > 1 ? 's' : ''}</b><span>cette semaine 🗓️</span><b style="margin-top:6px">${s.records} nouveau${s.records > 1 ? 'x' : ''}</b><span>record${s.records > 1 ? 's' : ''} 🏆</span></div>
+  <div class="wid" style="align-items:center"><svg viewBox="0 0 100 56" style="width:84%"><path d="M8 52 A42 42 0 0 1 92 52" fill="none" stroke="#2f2b3b" stroke-width="9" stroke-linecap="round"/><path d="M8 52 A42 42 0 0 1 92 52" fill="none" stroke="#f4f2f8" stroke-width="9" stroke-linecap="round" stroke-dasharray="${(f * L * 1.05).toFixed(1)} 400"/></svg><b class="wbig" style="font-size:26px">${s.sem}<small>/${s.obj}</small></b><span>séances</span></div></div>
+  <p class="small mute" style="text-align:center;margin:6px 0 10px">Aperçu de tes widgets : points, série, semaine, objectif</p>`;
+}
+let scriptWidget = null;
+function chargerScriptWidget() { if (!scriptWidget) fetch('widget-scriptable.js', { cache: 'no-store' }).then(r => r.text()).then(t => scriptWidget = t).catch(() => { }); }
+
 // ---------- Coach IA ----------
 const QUESTIONS = ['Quelles charges pour ma prochaine séance ?', 'Analyse ma semaine', 'Je stagne, que faire ?', 'Comment progresser plus vite ?', 'Combien de protéines par jour ?'];
 function vueCoach() {
@@ -1180,6 +1221,7 @@ function vueDetail() {
 // ---------- Réglages ----------
 function vueReglages() {
   const r = db.reglages;
+  chargerScriptWidget();
   const pf = db.profil;
   return `<div class="hello">Préférences</div><h1>Réglages</h1>
   <h2>MON PROFIL</h2><div class="card"><div class="row"><div class="sp"><div class="b">${esc(pf.prenom || 'Sans prénom')}</div><div class="small mute">${OBJECTIFS[pf.objectif][2]} ${OBJECTIFS[pf.objectif][0]} · ${NIVEAUX[pf.niveau][0]} · ${pf.materiel === 'maison' ? 'Maison' : 'Salle'}</div>
@@ -1210,6 +1252,19 @@ function vueReglages() {
   <button class="btn" style="margin-top:10px" data-a="iaKeySave">Activer le coach</button>
   <p class="small mute">La clé reste uniquement sur ce téléphone et n'est envoyée qu'à Anthropic. Fixe une limite de dépenses dans la console par sécurité.</p>`}</div>
   ${db.ia.key ? `<div class="card"><label class="row"><span class="sp">Conseil du coach IA après chaque série <span class="small mute" style="display:block">Environ 1 centime par série. Sans IA, l'app donne quand même un conseil.</span></span><input type="checkbox" data-a="iaSerie" ${db.ia.serie !== false ? 'checked' : ''} style="width:24px;height:24px;accent-color:#a855f7"></label></div>` : ''}
+  <h2>WIDGETS ÉCRAN D'ACCUEIL</h2><div class="card">
+  ${apercuWidgets()}
+  <p class="small mute" style="margin-top:0">Comme dans les apps de muscu : ta régularité, tes semaines d'affilée, tes records et ton objectif de la semaine sur l'écran d'accueil (et l'écran verrouillé).</p>
+  <details><summary>Installer les widgets (une fois, 3 min)</summary><ol class="small">
+  <li>Installe l'app gratuite <b>Scriptable</b> depuis l'App Store.</li>
+  <li>Touche <b>Copier le script</b> ci-dessous.</li>
+  <li>Dans Scriptable : <b>+</b> en haut à droite, colle le script, puis touche le titre et renomme-le exactement <code>Muscu Widget</code>. Touche <b>Done</b>.</li>
+  <li>Reviens ici et touche <b>Mettre à jour les widgets</b> (Scriptable s'ouvre et confirme).</li>
+  <li>Sur l'écran d'accueil : appui long › <b>Modifier › Ajouter un widget</b> › <b>Scriptable</b>, choisis une taille, puis touche le widget : <b>Script</b> = Muscu Widget, <b>Parameter</b> = <code>points</code>, <code>serie</code>, <code>semaine</code> ou <code>objectif</code>. Le grand format affiche tout.</li></ol></details>
+  <button class="btn sec" style="margin-top:10px" data-a="copierScript">📋 Copier le script</button>
+  <button class="btn" data-a="majWidgets">🔄 Mettre à jour les widgets</button>
+  <label class="row" style="margin-top:12px"><span class="sp">Mettre à jour après chaque séance <span class="small mute" style="display:block">Scriptable s'ouvre une seconde à la fin de la séance</span></span><input type="checkbox" data-a="widgetAuto" ${(db.widget || {}).auto ? 'checked' : ''} style="width:24px;height:24px;accent-color:#a855f7"></label>
+  ${(db.widget || {}).maj ? `<p class="small mute">Dernière mise à jour : ${relatif((db.widget || {}).maj)} à ${fmtHeure(db.widget.maj)}</p>` : ''}</div>
   <h2>APPLE SANTÉ</h2><div class="card"><p class="small mute" style="margin-top:0">Une web app ne peut pas accéder directement à Santé : on passe par l'app <b>Raccourcis</b> d'Apple. Crée ces 2 raccourcis une seule fois :</p>
   <details><summary>1. « ${RACC_LIRE} » (Santé → Muscu)</summary><ol class="small">
   <li>Ouvre <b>Raccourcis</b> › <b>+</b>, renomme-le exactement <code>${RACC_LIRE}</code>.</li>
@@ -1375,6 +1430,12 @@ document.addEventListener('click', async ev => {
     }
     case 'profil': state.etape = 0; modalProfil(); break;
     case 'fond': modalFond(); break;
+    case 'majWidgets': majWidgets(); break;
+    case 'copierScript': {
+      if (!scriptWidget) { toast('Chargement du script, réessaie dans 2 secondes'); chargerScriptWidget(); break; }
+      navigator.clipboard.writeText(scriptWidget).then(() => toast('Script copié ✅ Colle-le dans Scriptable')).catch(() => toast('Copie impossible : ouvre ' + location.origin + location.pathname + 'widget-scriptable.js'));
+      break;
+    }
     case 'import': state.imp = null; modalImport(); break;
     case 'impFermer': state.imp = null; fermerModal(); break;
     case 'impReset': state.imp = null; modalImport(); break;
@@ -1437,6 +1498,7 @@ document.addEventListener('change', ev => {
       else modalImport({ seances: [], remarque: "Format non reconnu. Active le coach IA pour qu'il lise ce fichier, ou essaie les captures d'écran." });
     });
   }
+  else if (a === 'widgetAuto') { db.widget = Object.assign(db.widget || {}, { auto: t.checked }); save(); }
   else if (a === 'iaSerie') { db.ia.serie = t.checked; save(); }
   else if (a === 'fondEco') { db.ui.eco = t.checked; save(); }
   else if (a === 'pluieSur') { db.ui.pluieSur = t.checked; save(); Fond.appliquer(); modalFond(); }

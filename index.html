@@ -148,6 +148,14 @@ a{color:var(--acc)}
 .tv-image::before,.tv-video::before{position:absolute;top:12px;left:12px;font-size:24px}.tv-image::before{content:"🖼️"}.tv-video::before{content:"🎬"}
 .apercuFond{width:44px;height:44px;border-radius:12px;flex:none;border:1px solid rgba(255,255,255,.15)}
 input[type=range]{width:100%;accent-color:#a855f7;margin:6px 0}
+/* Aperçu des widgets */
+.wgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.wid{aspect-ratio:1;border-radius:24px;background:linear-gradient(160deg,#1d1630,#0b0a12);border:1px solid rgba(255,255,255,.07);padding:14px;display:flex;flex-direction:column;justify-content:flex-end;position:relative;box-shadow:0 10px 30px -12px #000}
+.wid b{font-size:16px;line-height:1.15}.wid span{font-size:12px;color:var(--mute)}
+.wbig{font-size:40px!important;font-weight:800;line-height:1}.wbig small{font-size:16px;color:var(--mute)}
+.wpt{position:absolute;top:12px;right:14px;color:var(--acc)!important;font-size:12px!important}
+.wdots{display:grid;grid-template-columns:repeat(7,1fr);gap:5px;height:100%;align-content:center}
+.wdots i{aspect-ratio:1;border-radius:50%;background:#2f2b3b}.wdots i.on{background:#f4f2f8}.wdots i.auj{background:var(--acc)}.wdots i.fut{background:#1a1724}
 /* Conseil du jour */
 .card.jour{background:linear-gradient(135deg,rgba(168,85,247,.42),rgba(91,33,182,.38));border-color:rgba(233,213,255,.25)}
 .card.jour .ic{background:rgba(255,255,255,.14)}
@@ -197,6 +205,6 @@ input[type=range]{width:100%;accent-color:#a855f7;margin:6px 0}
 </div>
 <div id="toast"></div>
 <div id="modal"></div>
-<script src="app.js?v=10"></script>
+<script src="app.js?v=11"></script>
 </body>
 </html>
