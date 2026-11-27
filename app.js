@@ -1,5 +1,6 @@
 'use strict';
 {
+const VERSION = '5 (pluie)';
 // ============================================================
 //  Données de base : muscles, exercices, programmes
 // ============================================================
@@ -998,6 +999,7 @@ function vueReglages() {
   <label class="row" style="margin-top:12px"><span class="sp">Envoyer mes pesées vers Santé</span><input type="checkbox" data-a="santeExport" ${db.sante.export ? 'checked' : ''} style="width:24px;height:24px;accent-color:#a855f7"></label></div>
   <h2>SAUVEGARDE</h2><div class="card"><p class="small mute" style="margin-top:0">Tes données restent sur ton téléphone. Fais une sauvegarde de temps en temps.</p>
   <button class="btn sec" data-a="export">Exporter mes données</button><label class="btn sec" style="margin-top:10px">Importer une sauvegarde<input type="file" accept="application/json,.json" data-a="import" hidden></label></div>
+  <p class="small mute" style="text-align:center;margin-top:24px">Muscu · version ${VERSION}</p>
   <h2>LE COACH</h2><div class="card small mute">Reste sur une charge jusqu'à faire le haut de la fourchette de reps sur toutes les séries, puis augmente. Deux séances ratées de suite → décharge de 10 %.</div>`;
 }
 
@@ -1237,5 +1239,14 @@ SP.callback();
 if (SP.connecte()) SP.maj();
 setInterval(() => { if (document.visibilityState === 'visible' && SP.connecte()) SP.maj(); }, 5000);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { SP.maj(); render(); } });
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => { });
+// Mise à jour automatique : dès qu'une nouvelle version est installée, on recharge une fois
+if ('serviceWorker' in navigator) {
+  const avaitCtrl = !!navigator.serviceWorker.controller;
+  let recharge = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (avaitCtrl && !recharge && !db.encours) { recharge = true; location.reload(); } });
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(reg => {
+    reg.update().catch(() => { });
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reg.update().catch(() => { }); });
+  }).catch(() => { });
+}
 }
