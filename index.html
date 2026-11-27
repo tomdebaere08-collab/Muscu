@@ -120,7 +120,7 @@ a{color:var(--acc)}
 /* Fond : nuit de pluie douce */
 #bg{position:fixed;inset:0;z-index:-1;overflow:hidden;background:linear-gradient(180deg,#221a3f 0%,#171330 38%,#0f0c1f 70%,#0a0914 100%)}
 #bg canvas,#bg img,#bg video{position:absolute;inset:0;width:100%;height:100%}
-#bg img,#bg video{object-fit:cover}#bg [hidden]{display:none}
+#bg img,#bg video{object-fit:cover}#aurora{filter:blur(6px);transform:scale(1.04)}#bg [hidden]{display:none}
 #bg.perso .lune,#bg.perso .bk{display:none}
 #bg::after{content:"";position:absolute;inset:0;background:rgba(8,6,16,var(--sombre,.2));pointer-events:none}
 #glass{opacity:.55;filter:blur(.3px)}
@@ -186,7 +186,7 @@ input[type=range]{width:100%;accent-color:#a855f7;margin:6px 0}
 </style>
 </head>
 <body>
-<div id="bg" aria-hidden="true"><img id="bgImg" alt="" hidden><video id="bgVid" muted loop playsinline autoplay hidden></video><i class="lune"></i><i class="bk b1"></i><i class="bk b2"></i><i class="bk b3"></i><canvas id="glass"></canvas><canvas id="rain"></canvas><i class="voile"></i></div>
+<div id="bg" aria-hidden="true"><img id="bgImg" alt="" hidden><video id="bgVid" muted loop playsinline autoplay hidden></video><i class="lune"></i><i class="bk b1"></i><i class="bk b2"></i><i class="bk b3"></i><canvas id="aurora" hidden></canvas><canvas id="glass"></canvas><canvas id="rain"></canvas><i class="voile"></i></div>
 <div id="app"></div>
 <div id="bottom">
   <div id="rest"><div class="in"><b class="timer sp" id="restTxt"></b><button class="pill" data-a="rest30">+30 s</button><button class="pill" data-a="restSkip">Passer</button></div></div>
@@ -195,6 +195,6 @@ input[type=range]{width:100%;accent-color:#a855f7;margin:6px 0}
 </div>
 <div id="toast"></div>
 <div id="modal"></div>
-<script src="app.js?v=6"></script>
+<script src="app.js?v=7"></script>
 </body>
 </html>

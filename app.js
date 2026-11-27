@@ -1,6 +1,6 @@
 'use strict';
 {
-const VERSION = '6 (fonds animés)';
+const VERSION = '7 (fluide HD)';
 // ============================================================
 //  Données de base : muscles, exercices, programmes
 // ============================================================
@@ -1169,6 +1169,7 @@ document.addEventListener('change', ev => {
   if (a === 'poids') { const x = parseFloat(String(t.value).replace(',', '.')); db.encours.ex[+t.dataset.i].sets[+t.dataset.j].p = x >= 0 ? x : 0; save(); }
   else if (a === 'exo') { state.exo = t.value; render(); }
   else if (a === 'santeExport') { db.sante.export = t.checked; save(); }
+  else if (a === 'fondEco') { db.ui.eco = t.checked; save(); }
   else if (a === 'pluieSur') { db.ui.pluieSur = t.checked; save(); Fond.appliquer(); modalFond(); }
   else if (a === 'fondFichier' && t.files[0]) {
     const f = t.files[0], type = f.type.startsWith('video') ? 'video' : 'image';
@@ -1213,17 +1214,33 @@ const Media = {
   async set(k, v) { const d = await this.db(); return new Promise((ok, ko) => { const t = d.transaction('m', 'readwrite'); t.objectStore('m').put(v, k); t.oncomplete = ok; t.onerror = () => ko(t.error); }); },
   async get(k) { const d = await this.db(); return new Promise((ok, ko) => { const q = d.transaction('m').objectStore('m').get(k); q.onsuccess = () => ok(q.result); q.onerror = () => ko(q.error); }); },
 };
+// Petites images pré-rendues (sprites) : dessinées une fois, puis copiées → fluide même à 60 i/s
+function sprite(taille, dessin) {
+  const c = document.createElement('canvas'); c.width = c.height = taille;
+  dessin(c.getContext('2d'), taille); return c;
+}
+const halo = (col, a0) => sprite(128, (x, n) => { const g = x.createRadialGradient(n / 2, n / 2, 0, n / 2, n / 2, n / 2); g.addColorStop(0, `rgba(${col},${a0})`); g.addColorStop(.18, `rgba(${col},${a0 * .55})`); g.addColorStop(.45, `rgba(${col},${a0 * .12})`); g.addColorStop(1, `rgba(${col},0)`); x.fillStyle = g; x.fillRect(0, 0, n, n); });
+const SPR = {};
+function sprites() {
+  if (SPR.ok) return;
+  SPR.flocon = halo('245,248,255', 1);
+  SPR.etoile = halo('236,232,255', 1);
+  SPR.lucJ = halo('255,226,140', 1); SPR.lucV = halo('206,170,255', 1);
+  SPR.petale = sprite(64, (x, n) => { const g = x.createLinearGradient(0, 0, n, n); g.addColorStop(0, '#ffe1ef'); g.addColorStop(1, '#ff9fcb'); x.fillStyle = g; x.beginPath(); x.moveTo(n * .5, n * .08); x.bezierCurveTo(n * .95, n * .25, n * .9, n * .8, n * .5, n * .95); x.bezierCurveTo(n * .1, n * .8, n * .05, n * .25, n * .5, n * .08); x.fill(); x.strokeStyle = 'rgba(255,255,255,.35)'; x.lineWidth = 1.5; x.beginPath(); x.moveTo(n * .5, n * .2); x.lineTo(n * .5, n * .85); x.stroke(); });
+  SPR.ok = 1;
+}
 const Fond = {
   on: false, raf: 0, last: 0, p: [], flash: 0, prochainEclair: 0, filante: null, url: {},
   init() {
     this.bg = $('#bg'); this.c = $('#rain'); this.x = this.c.getContext('2d');
-    addEventListener('resize', () => this.appliquer());
+    sprites();
+    let tR; addEventListener('resize', () => { clearTimeout(tR); tR = setTimeout(() => this.appliquer(), 120); });
     document.addEventListener('visibilitychange', () => this.boucle());
     this.appliquer();
   },
   get sc() { return SCENES[db.ui.fond] || SCENES.pluie; },
-  // la scène animée qui tourne (pour une image ou vidéo perso : pluie si on l'a demandée)
   get anim() { const s = this.sc; return s.perso ? (db.ui.pluieSur ? 'pluie' : null) : (s.fixe ? null : db.ui.fond); },
+  get dpr() { return Math.min(3, devicePixelRatio || 1); }, // résolution native de l'écran (Retina 3x)
   async appliquer() {
     const s = this.sc, base = s.perso ? SCENES.pluie : s, st = this.bg.style;
     st.background = base.ciel;
@@ -1241,14 +1258,16 @@ const Fond = {
         }
       } catch (e) { }
     } else { vid.pause(); }
-    const dpr = Math.min(2, devicePixelRatio || 1);
+    const d = this.dpr;
     this.W = innerWidth; this.H = innerHeight;
-    this.c.width = this.W * dpr; this.c.height = this.H * dpr; this.x.setTransform(dpr, 0, 0, dpr, 0, 0);
+    this.c.width = Math.round(this.W * d); this.c.height = Math.round(this.H * d); this.x.setTransform(d, 0, 0, d, 0, 0);
+    this.x.imageSmoothingQuality = 'high';
     this.vitres(this.anim === 'pluie' || this.anim === 'orage');
-    this.c.style.filter = this.anim === 'aurore' ? 'blur(5px)' : '';
+    this.c.style.filter = '';
+    $('#aurora').hidden = this.anim !== 'aurore'; $('#aurora').getContext('2d').clearRect(0, 0, 9999, 9999);
     this.creer();
     this.x.clearRect(0, 0, this.W, this.H);
-    if (this.anim) this.dessiner(performance.now()); // première image même sans animation
+    if (this.anim) this.dessiner(performance.now(), 1);
     this.boucle();
   },
   creer() {
@@ -1256,31 +1275,42 @@ const Fond = {
     if (!a) return;
     const n = Math.round(this.W * this.H / SCENES[a].dens * db.ui.intensite);
     for (let i = 0; i < n; i++) this.p.push(this.nouveau(a, true));
-    if (a === 'aurore') this.etoiles = Array.from({ length: 70 }, () => ({ x: rnd(0, this.W), y: rnd(0, this.H * .6), r: rnd(1, 2.2), ph: rnd(0, 6) }));
+    if (a === 'aurore') {
+      this.etoiles = Array.from({ length: 90 }, () => ({ x: rnd(0, this.W), y: rnd(0, this.H * .65), r: rnd(1.5, 4), ph: rnd(0, 6) }));
+      // l'aurore est calculée en basse résolution puis agrandie : rendu soyeux et léger
+      this.au = $('#aurora'); this.au.width = Math.ceil(this.W / 4); this.au.height = Math.ceil(this.H / 4);
+    }
   },
   nouveau(a, init) {
     const W = this.W, H = this.H, z = Math.random();
-    if (a === 'pluie' || a === 'orage') return { x: rnd(-.15, 1.15) * W, y: init ? rnd(0, H) : rnd(-230, -30), l: 10 + z * 22, v: (5 + z * 10) * (a === 'orage' ? 1.4 : 1), o: .05 + z * .2, w: .5 + z * .9 };
-    if (a === 'neige') return { x: rnd(0, W), y: init ? rnd(0, H) : rnd(-40, -5), r: .8 + z * 2.8, v: .4 + z * 1.2, ph: rnd(0, 6), o: .35 + z * .55 };
-    if (a === 'etoiles') return { x: rnd(0, W), y: rnd(0, H), r: rnd(.3, 1.4), ph: rnd(0, 6), sp: rnd(.6, 2), o: rnd(.3, .95) };
-    if (a === 'lucioles') return { x: rnd(0, W), y: rnd(H * .2, H), vx: rnd(-.3, .3), vy: rnd(-.3, .3), r: rnd(1.2, 2.6), ph: rnd(0, 6), h: Math.random() < .7 ? '255,226,140' : '206,170,255' };
-    if (a === 'sakura') return { x: rnd(-.1, 1.1) * W, y: init ? rnd(0, H) : rnd(-60, -10), s: 3 + z * 5, v: .5 + z * 1.2, ph: rnd(0, 6), rot: rnd(0, 6), vr: rnd(-.03, .03), o: .5 + z * .45 };
-    return { x: rnd(0, W), y: rnd(0, H) }; // aurore : non utilisé
+    if (a === 'pluie' || a === 'orage') { const c = z < .5 ? 0 : z < .85 ? 1 : 2; return { c, x: rnd(-.2, 1.15) * W, y: init ? rnd(0, H) : rnd(-260, -30), l: [9, 16, 28][c] * rnd(.8, 1.2), v: [7, 11, 17][c] * rnd(.85, 1.15) * (a === 'orage' ? 1.35 : 1) }; }
+    if (a === 'neige') return { x: rnd(0, W), y: init ? rnd(0, H) : rnd(-40, -5), r: 1.2 + z * z * 4.5, v: .35 + z * 1.3, ph: rnd(0, 6), o: .35 + z * .6 };
+    if (a === 'etoiles') return { x: rnd(0, W), y: rnd(0, H), r: rnd(1.4, 4.2) * (Math.random() < .08 ? 1.8 : 1), ph: rnd(0, 6), sp: rnd(.6, 2), o: rnd(.35, 1) };
+    if (a === 'lucioles') return { x: rnd(0, W), y: rnd(H * .2, H), vx: rnd(-.3, .3), vy: rnd(-.3, .3), r: rnd(9, 20), ph: rnd(0, 6), j: Math.random() < .7 };
+    if (a === 'sakura') return { x: rnd(-.1, 1.1) * W, y: init ? rnd(0, H) : rnd(-60, -10), s: 7 + z * 9, v: .5 + z * 1.2, ph: rnd(0, 6), rot: rnd(0, 6), vr: rnd(-.03, .03), o: .55 + z * .45 };
+    return { x: 0, y: 0 };
   },
   vitres(oui) {
-    const c = $('#glass'), x = c.getContext('2d'), dpr = Math.min(2, devicePixelRatio || 1), W = innerWidth, H = innerHeight;
-    c.width = W * dpr; c.height = H * dpr; x.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const c = $('#glass'), x = c.getContext('2d'), d = this.dpr, W = innerWidth, H = innerHeight;
+    c.width = Math.round(W * d); c.height = Math.round(H * d); x.setTransform(d, 0, 0, d, 0, 0);
     if (!oui) return;
-    for (let i = 0; i < Math.round(W * H / 9000 * db.ui.intensite); i++) {
-      const gx = rnd(0, W), gy = rnd(0, H), r = 1 + Math.random() ** 3 * 5;
-      const g = x.createRadialGradient(gx - r * .3, gy - r * .3, 0, gx, gy, r);
-      g.addColorStop(0, 'rgba(255,255,255,.35)'); g.addColorStop(.6, 'rgba(200,180,255,.08)'); g.addColorStop(1, 'rgba(0,0,0,0)');
-      x.fillStyle = g; x.beginPath(); x.ellipse(gx, gy, r, r * 1.15, 0, 0, Math.PI * 2); x.fill();
+    for (let i = 0; i < Math.round(W * H / 8000 * db.ui.intensite); i++) {
+      const gx = rnd(0, W), gy = rnd(0, H), r = 1.2 + Math.random() ** 3 * 6, ry = r * rnd(1.05, 1.35);
+      // corps de la goutte (léger assombrissement, comme une lentille)
+      let g = x.createRadialGradient(gx, gy + r * .2, 0, gx, gy, r);
+      g.addColorStop(0, 'rgba(20,14,40,.05)'); g.addColorStop(.75, 'rgba(20,14,40,.18)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+      x.fillStyle = g; x.beginPath(); x.ellipse(gx, gy, r, ry, 0, 0, 7); x.fill();
+      // reflet
+      g = x.createRadialGradient(gx - r * .35, gy - ry * .4, 0, gx - r * .35, gy - ry * .4, r * .6);
+      g.addColorStop(0, 'rgba(255,255,255,.75)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+      x.fillStyle = g; x.beginPath(); x.ellipse(gx - r * .35, gy - ry * .4, r * .6, r * .6, 0, 0, 7); x.fill();
+      // liseré bas
+      x.strokeStyle = 'rgba(220,205,255,.22)'; x.lineWidth = .6; x.beginPath(); x.ellipse(gx, gy, r * .92, ry * .92, 0, .2, Math.PI - .2); x.stroke();
     }
   },
   boucle() {
     const doit = !!this.anim && document.visibilityState === 'visible' && !matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (doit && !this.on) { this.on = true; this.raf = requestAnimationFrame(t => this.frame(t)); }
+    if (doit && !this.on) { this.on = true; this.last = 0; this.raf = requestAnimationFrame(t => this.frame(t)); }
     if (!doit) { this.on = false; cancelAnimationFrame(this.raf); }
     const vid = $('#bgVid');
     if (vid && this.sc.perso === 'video') { if (document.visibilityState === 'visible') vid.play().catch(() => { }); else vid.pause(); }
@@ -1288,70 +1318,94 @@ const Fond = {
   frame(t) {
     if (!this.on) return;
     this.raf = requestAnimationFrame(tt => this.frame(tt));
-    if (t - this.last < 30) return; // ~30 images/s : doux pour la batterie
-    this.last = t; this.dessiner(t);
+    if (db.ui.eco && t - this.last < 31) return; // mode éco : 30 i/s
+    const k = this.last ? Math.min(3, (t - this.last) / 16.667) : 1; // mouvement indépendant de la fréquence d'écran
+    this.last = t; this.dessiner(t, k);
   },
-  dessiner(t) {
+  dessiner(t, k) {
     const a = this.anim, x = this.x, W = this.W, H = this.H;
     x.clearRect(0, 0, W, H);
     if (a === 'pluie' || a === 'orage') {
-      const vent = a === 'orage' ? .26 : .16; x.lineCap = 'round';
-      for (const d of this.p) {
-        x.strokeStyle = `rgba(214,200,255,${d.o})`; x.lineWidth = d.w;
-        x.beginPath(); x.moveTo(d.x, d.y); x.lineTo(d.x + d.l * vent, d.y + d.l); x.stroke();
-        d.y += d.v * 1.6; d.x += d.v * 1.6 * vent;
-        if (d.y > H + 20) Object.assign(d, this.nouveau(a, false));
+      // 3 plans de profondeur, chacun tracé en un seul coup
+      const vent = a === 'orage' ? .26 : .15;
+      const plans = [[.12, .6], [.22, 1], [.38, 1.6]];
+      x.lineCap = 'round';
+      for (let c = 0; c < 3; c++) {
+        x.strokeStyle = `rgba(218,206,255,${plans[c][0]})`; x.lineWidth = plans[c][1]; x.beginPath();
+        for (const d of this.p) {
+          if (d.c !== c) continue;
+          x.moveTo(d.x, d.y); x.lineTo(d.x + d.l * vent, d.y + d.l);
+          d.y += d.v * k; d.x += d.v * k * vent;
+          if (d.y > H + 30) Object.assign(d, this.nouveau(a, false));
+        }
+        x.stroke();
       }
       if (a === 'orage') {
         if (t > this.prochainEclair) { this.flash = 1; this.prochainEclair = t + rnd(5000, 13000); }
-        if (this.flash > 0.01) { x.fillStyle = `rgba(200,205,255,${this.flash * .28})`; x.fillRect(0, 0, W, H); this.flash *= Math.random() < .15 ? 1.6 : .82; this.flash = Math.min(this.flash, 1); }
+        if (this.flash > 0.01) {
+          const g = x.createRadialGradient(W * .7, -H * .1, 0, W * .7, -H * .1, H * 1.1);
+          g.addColorStop(0, `rgba(215,220,255,${this.flash * .45})`); g.addColorStop(1, `rgba(215,220,255,${this.flash * .05})`);
+          x.fillStyle = g; x.fillRect(0, 0, W, H);
+          this.flash *= Math.random() < .12 ? 1.5 : Math.pow(.84, k); this.flash = Math.min(this.flash, 1);
+        }
       }
     } else if (a === 'neige') {
       for (const d of this.p) {
-        x.fillStyle = `rgba(240,244,255,${d.o})`; x.beginPath(); x.arc(d.x, d.y, d.r, 0, 7); x.fill();
-        d.y += d.v; d.x += Math.sin(t / 1400 + d.ph) * .45;
+        const s = d.r * 4; x.globalAlpha = d.o;
+        x.drawImage(SPR.flocon, d.x - s / 2, d.y - s / 2, s, s);
+        d.y += d.v * k; d.x += Math.sin(t / 1400 + d.ph) * .45 * k;
         if (d.y > H + 10) Object.assign(d, this.nouveau(a, false));
       }
+      x.globalAlpha = 1;
     } else if (a === 'etoiles') {
-      for (const d of this.p) { x.fillStyle = `rgba(235,230,255,${d.o * (.55 + .45 * Math.sin(t / 1000 * d.sp + d.ph))})`; x.beginPath(); x.arc(d.x, d.y, d.r, 0, 7); x.fill(); }
-      if (!this.filante && Math.random() < .006) this.filante = { x: rnd(.1, .9) * W, y: rnd(0, .4) * H, v: rnd(9, 14), vie: 1 };
+      for (const d of this.p) { x.globalAlpha = d.o * (.5 + .5 * Math.sin(t / 1000 * d.sp + d.ph)); const s = d.r * 3; x.drawImage(SPR.etoile, d.x - s / 2, d.y - s / 2, s, s); }
+      x.globalAlpha = 1;
+      if (!this.filante && Math.random() < .005 * k) this.filante = { x: rnd(.1, .9) * W, y: rnd(0, .4) * H, v: rnd(10, 15), vie: 1 };
       const f = this.filante;
       if (f) {
-        const g = x.createLinearGradient(f.x, f.y, f.x - 90, f.y - 45); g.addColorStop(0, `rgba(255,255,255,${f.vie})`); g.addColorStop(1, 'rgba(255,255,255,0)');
-        x.strokeStyle = g; x.lineWidth = 1.6; x.beginPath(); x.moveTo(f.x, f.y); x.lineTo(f.x - 90, f.y - 45); x.stroke();
-        f.x += f.v; f.y += f.v / 2; f.vie -= .03; if (f.vie <= 0) this.filante = null;
+        const g = x.createLinearGradient(f.x, f.y, f.x - 120, f.y - 60); g.addColorStop(0, `rgba(255,255,255,${f.vie})`); g.addColorStop(1, 'rgba(255,255,255,0)');
+        x.strokeStyle = g; x.lineWidth = 1.8; x.lineCap = 'round'; x.beginPath(); x.moveTo(f.x, f.y); x.lineTo(f.x - 120, f.y - 60); x.stroke();
+        x.globalAlpha = f.vie; x.drawImage(SPR.etoile, f.x - 8, f.y - 8, 16, 16); x.globalAlpha = 1;
+        f.x += f.v * k; f.y += f.v / 2 * k; f.vie -= .025 * k; if (f.vie <= 0) this.filante = null;
       }
     } else if (a === 'aurore') {
-      for (const e of this.etoiles) { x.fillStyle = `rgba(230,240,255,${.35 + .35 * Math.sin(t / 900 + e.ph)})`; x.beginPath(); x.arc(e.x, e.y, e.r, 0, 7); x.fill(); }
-      x.globalCompositeOperation = 'lighter';
-      const rubans = [['90,255,190', .22, 0], ['150,110,255', .2, 2], ['80,200,255', .14, 4]];
-      for (const [col, al, dec] of rubans) {
-        const base = H * (.18 + dec * .03), A = H * .06 * db.ui.intensite;
-        for (let xx = 0; xx <= W; xx += 4) {
-          const y = base + Math.sin(xx / 170 + t / 2600 + dec) * A + Math.sin(xx / 61 - t / 1700 + dec) * A * .35;
-          const g = x.createLinearGradient(0, y - 10, 0, y + H * .22);
-          g.addColorStop(0, `rgba(${col},0)`); g.addColorStop(.12, `rgba(${col},${al})`); g.addColorStop(1, `rgba(${col},0)`);
-          x.fillStyle = g; x.fillRect(xx, y - 10, 5, H * .22 + 10);
-        }
+      for (const e of this.etoiles) { x.globalAlpha = .35 + .35 * Math.sin(t / 900 + e.ph); x.drawImage(SPR.etoile, e.x - e.r, e.y - e.r, e.r * 2, e.r * 2); }
+      x.globalAlpha = 1;
+      const c = this.au, ax = c.getContext('2d'), w = c.width, h = c.height;
+      this.auN = (this.auN || 0) + 1;
+      if (this.auN % 2 === 1) { // l'aurore bouge lentement : recalculée une image sur deux
+      ax.clearRect(0, 0, w, h); ax.globalCompositeOperation = 'lighter';
+      if (!this.bandes) { // dégradés verticaux pré-calculés, un par ruban
+        this.bandes = [['90,255,190', .3], ['150,110,255', .28], ['80,200,255', .18]].map(([col, al]) => sprite(64, (g2, n) => { const g = g2.createLinearGradient(0, 0, 0, n); g.addColorStop(0, `rgba(${col},0)`); g.addColorStop(.1, `rgba(${col},${al})`); g.addColorStop(1, `rgba(${col},0)`); g2.fillStyle = g; g2.fillRect(0, 0, n, n); }));
       }
-      x.globalCompositeOperation = 'source-over';
+      const hb = h * .24;
+      this.bandes.forEach((bande, i) => {
+        const dec = i * 2, base = h * (.17 + dec * .03), A = h * .07 * db.ui.intensite;
+        for (let xx = 0; xx <= w; xx++) {
+          const y = base + Math.sin(xx * 4 / 170 + t / 2600 + dec) * A + Math.sin(xx * 4 / 61 - t / 1700 + dec) * A * .35;
+          ax.drawImage(bande, 0, 0, 64, 64, xx, y - 3, 1.5, hb);
+        }
+      });
+      ax.globalCompositeOperation = 'source-over';
+      }
+      // le canvas de l'aurore est agrandi par la carte graphique (CSS), sans coût de calcul
     } else if (a === 'lucioles') {
+      x.globalCompositeOperation = 'lighter';
       for (const d of this.p) {
-        const al = .25 + .75 * Math.max(0, Math.sin(t / 900 + d.ph));
-        const g = x.createRadialGradient(d.x, d.y, 0, d.x, d.y, d.r * 6);
-        g.addColorStop(0, `rgba(${d.h},${al})`); g.addColorStop(.25, `rgba(${d.h},${al * .35})`); g.addColorStop(1, `rgba(${d.h},0)`);
-        x.fillStyle = g; x.beginPath(); x.arc(d.x, d.y, d.r * 6, 0, 7); x.fill();
-        d.vx += rnd(-.05, .05); d.vy += rnd(-.05, .05); d.vx *= .98; d.vy *= .98; d.x += d.vx; d.y += d.vy;
+        x.globalAlpha = .2 + .8 * Math.max(0, Math.sin(t / 900 + d.ph));
+        x.drawImage(d.j ? SPR.lucJ : SPR.lucV, d.x - d.r, d.y - d.r, d.r * 2, d.r * 2);
+        d.vx += rnd(-.05, .05) * k; d.vy += rnd(-.05, .05) * k; d.vx *= .98; d.vy *= .98; d.x += d.vx * k; d.y += d.vy * k;
         if (d.x < -20) d.x = W + 20; if (d.x > W + 20) d.x = -20; if (d.y < -20) d.y = H + 20; if (d.y > H + 20) d.y = -20;
       }
+      x.globalAlpha = 1; x.globalCompositeOperation = 'source-over';
     } else if (a === 'sakura') {
       for (const d of this.p) {
-        x.save(); x.translate(d.x, d.y); x.rotate(d.rot); x.scale(1, .55 + .45 * Math.sin(t / 500 + d.ph));
-        x.fillStyle = `rgba(255,${180 + Math.round(d.o * 30)},215,${d.o})`;
-        x.beginPath(); x.ellipse(0, 0, d.s, d.s * .62, 0, 0, 7); x.fill(); x.restore();
-        d.y += d.v; d.x += Math.sin(t / 1300 + d.ph) * .7 + .25; d.rot += d.vr;
+        x.save(); x.translate(d.x, d.y); x.rotate(d.rot); x.scale(1, .5 + .5 * Math.abs(Math.sin(t / 600 + d.ph)));
+        x.globalAlpha = d.o; x.drawImage(SPR.petale, -d.s / 2, -d.s / 2, d.s, d.s); x.restore();
+        d.y += d.v * k; d.x += (Math.sin(t / 1300 + d.ph) * .7 + .25) * k; d.rot += d.vr * k;
         if (d.y > H + 20) Object.assign(d, this.nouveau(a, false));
       }
+      x.globalAlpha = 1;
     }
   },
 };
@@ -1367,6 +1421,7 @@ function modalFond() {
   ${SCENES[u.fond].perso ? `<button class="btn sec" style="margin-top:12px" data-a="fondChoisir" data-v="${SCENES[u.fond].perso}">Changer ${SCENES[u.fond].perso === 'image' ? "d'image" : 'de vidéo'}</button>
   <label class="row" style="margin-top:12px"><span class="sp">Ajouter la pluie par-dessus</span><input type="checkbox" data-a="pluieSur" ${u.pluieSur ? 'checked' : ''} style="width:24px;height:24px;accent-color:#a855f7"></label>` : ''}
   ${!SCENES[u.fond].fixe && !(SCENES[u.fond].perso && !u.pluieSur) ? `<label class="small mute" style="display:block;margin-top:14px" for="fInt">Intensité de l'animation</label><input type="range" id="fInt" min="0.3" max="2" step="0.1" value="${u.intensite}" data-a="fondInt">` : ''}
+  <label class="row" style="margin-top:12px"><span class="sp">Mode éco batterie <span class="small mute" style="display:block">30 images/s au lieu de la fluidité maximale</span></span><input type="checkbox" data-a="fondEco" ${u.eco ? 'checked' : ''} style="width:24px;height:24px;accent-color:#a855f7"></label>
   <label class="small mute" style="display:block;margin-top:10px" for="fSom">Assombrir (lisibilité)</label><input type="range" id="fSom" min="0" max="0.85" step="0.05" value="${u.sombre}" data-a="fondSombre">
   <p class="small mute">Astuce : une vidéo courte (10–30 s) et légère tourne mieux. Elle reste sur ton téléphone.</p>`);
 }
