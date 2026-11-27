@@ -1,6 +1,6 @@
 'use strict';
 {
-const VERSION = '9 (coach à chaque série)';
+const VERSION = '10 (import Basic-Fit)';
 // ============================================================
 //  Données de base : muscles, exercices, programmes
 // ============================================================
@@ -52,6 +52,13 @@ const LIB = [
   ['ecarte_halteres', 'Écarté haltères', ['pectoraux'], [], 10, 15, 1, 0],
   ['crunch_sol', 'Crunch au sol', ['abdos'], [], 12, 25, 0, 0],
   ['mollets_halteres', 'Mollets haltères', ['mollets'], [], 12, 20, 2, 0],
+  ['chest_press', 'Chest press (machine)', ['pectoraux'], ['triceps', 'epaules'], 8, 12, 5, 1],
+  ['pec_deck', 'Pec deck / butterfly', ['pectoraux'], [], 10, 15, 2.5, 0],
+  ['shoulder_press_machine', 'Shoulder press (machine)', ['epaules'], ['triceps'], 8, 12, 2.5, 1],
+  ['tractions_assistees', 'Tractions assistées (machine)', ['dos', 'biceps'], [], 6, 12, 5, 1],
+  ['abducteurs', 'Abducteurs (machine)', ['fessiers'], [], 12, 20, 5, 0],
+  ['adducteurs', 'Adducteurs (machine)', ['quadriceps'], [], 12, 20, 5, 0],
+  ['crunch_machine', 'Crunch (machine)', ['abdos'], [], 10, 15, 2.5, 0],
 ].map(([id, nom, p, s, min, max, inc, poly]) => ({ id, nom, p, s, min, max, inc, poly: !!poly, repos: poly ? 150 : 90 }));
 const EX = Object.fromEntries(LIB.map(e => [e.id, e]));
 
@@ -140,6 +147,7 @@ function load() {
 }
 function save() { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) { toast('Stockage indisponible'); } }
 db = load();
+(db.exosPerso || []).forEach(e => { if (!EX[e.id]) { const x = Object.assign({ s: [], min: 8, max: 12, inc: 2.5, poly: false, repos: 90 }, e); LIB.push(x); EX[x.id] = x; } });
 appliquerProfil();
 try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (e) { }
 
@@ -904,6 +912,169 @@ function majConseil(i) {
 }
 const tipHtml = t => `<span>${t.src === 'ia' ? '🤖' : '💡'}</span><span class="sp">${esc(t.txt)}${t.attente ? ' <span class="dots"><i></i><i></i><i></i></span>' : ''}</span>`;
 
+// ---------- Import (Basic-Fit ou autre app) ----------
+const norm = t => String(t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+const ALIAS = {
+  dc_barre: ['developpe couche', 'bench press', 'bankdrukken', 'couche barre'], dc_halteres: ['developpe couche halteres', 'dumbbell bench', 'dumbbell press'],
+  dc_incline_halteres: ['incline', 'developpe incline'], chest_press: ['chest press', 'presse pectoraux', 'borstpers', 'presse pecs'],
+  pec_deck: ['pec deck', 'butterfly', 'peck deck', 'pec fly', 'vlinder'], ecarte_poulie: ['cable fly', 'crossover', 'ecarte poulie', 'vis a vis'], ecarte_halteres: ['ecarte halteres', 'dumbbell fly'],
+  dips: ['dips'], pompes: ['push up', 'pompe', 'pushup', 'opdruk'], tractions: ['pull up', 'traction', 'chin up', 'optrekken'], tractions_assistees: ['assisted pull', 'traction assistee', 'tractions assistees', 'assisted chin'],
+  tirage_vertical: ['lat pulldown', 'pulldown', 'tirage vertical', 'lat pull', 'tirage poitrine'], tirage_horizontal: ['seated row', 'cable row', 'tirage horizontal', 'low row', 'roeien', 'row machine'],
+  rowing_barre: ['barbell row', 'rowing barre', 'bent over row'], rowing_haltere: ['dumbbell row', 'rowing haltere', 'one arm row'],
+  dev_militaire: ['overhead press', 'military press', 'developpe militaire'], shoulder_press_machine: ['shoulder press', 'schouderpers', 'developpe epaules machine'], dev_halteres_assis: ['dumbbell shoulder press', 'developpe halteres'],
+  elev_laterales: ['lateral raise', 'elevation laterale', 'elevations laterales', 'side raise'], face_pull: ['face pull'], oiseau: ['reverse fly', 'oiseau', 'rear delt'], shrugs: ['shrug'],
+  curl_barre: ['barbell curl', 'curl barre', 'biceps curl', 'curl biceps'], curl_marteau: ['hammer', 'curl marteau'],
+  ext_triceps_poulie: ['pushdown', 'extension triceps', 'triceps extension', 'triceps poulie'], barre_front: ['skull', 'barre au front'], ext_triceps_haltere: ['extension triceps haltere', 'overhead triceps'],
+  squat: ['squat', 'kniebuiging'], goblet_squat: ['goblet'], presse: ['leg press', 'presse a cuisses', 'beenpers', 'presse jambes'], fentes_bulgares: ['lunge', 'fente', 'bulgarian', 'split squat'],
+  leg_extension: ['leg extension', 'extension jambes', 'extension quadriceps'], leg_curl: ['leg curl', 'hamstring curl', 'curl jambes', 'curl ischio'],
+  sdt_roumain: ['romanian', 'rdl', 'terre roumain', 'stiff leg'], souleve_terre: ['deadlift', 'souleve de terre'], hip_thrust: ['hip thrust', 'glute bridge'],
+  abducteurs: ['abductor', 'abduction', 'abducteur'], adducteurs: ['adductor', 'adduction', 'adducteur'], mollets_debout: ['calf', 'mollet', 'kuit'],
+  crunch_machine: ['crunch machine', 'ab crunch', 'abdominal machine', 'abdo machine', 'buikspier'], crunch_poulie: ['cable crunch', 'crunch poulie'], crunch_sol: ['crunch', 'sit up'], releve_jambes: ['leg raise', 'releve de jambes', 'hanging'],
+};
+function trouverExo(nom) {
+  const n = norm(nom); if (!n) return null;
+  const exact = LIB.find(e => norm(e.nom) === n); if (exact) return exact.id;
+  let best = null, score = 0;
+  for (const [id, al] of Object.entries(ALIAS)) for (const a of al) if (n.includes(a) && a.length > score) { best = id; score = a.length; }
+  return best;
+}
+function lireDate(v) {
+  if (v == null || v === '') return null;
+  if (typeof v === 'number') return new Date(v < 1e11 ? v * 1000 : v);
+  const t = String(v).trim();
+  let m = t.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/); if (m) return new Date(+m[1], m[2] - 1, +m[3], 18);
+  m = t.match(/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{2,4})/); if (m) return new Date(m[3].length === 2 ? 2000 + +m[3] : +m[3], m[2] - 1, +m[1], 18);
+  const d = new Date(t); return isNaN(d) ? null : d;
+}
+const num = v => { const x = parseFloat(String(v ?? '').replace(',', '.').replace(/[^\d.\-]/g, '')); return isNaN(x) ? 0 : x; };
+function parseCSV(txt) {
+  const l1 = txt.split(/\r?\n/)[0] || '', sep = [';', ',', '\t'].sort((a, b) => l1.split(b).length - l1.split(a).length)[0];
+  const rows = []; let row = [], cur = '', q = false;
+  for (let i = 0; i < txt.length; i++) {
+    const c = txt[i];
+    if (q) { if (c === '"' && txt[i + 1] === '"') { cur += '"'; i++; } else if (c === '"') q = false; else cur += c; }
+    else if (c === '"') q = true; else if (c === sep) { row.push(cur); cur = ''; } else if (c === '\n' || c === '\r') { if (c === '\r' && txt[i + 1] === '\n') i++; row.push(cur); rows.push(row); row = []; cur = ''; } else cur += c;
+  }
+  if (cur || row.length) { row.push(cur); rows.push(row); }
+  const head = (rows.shift() || []).map(norm);
+  return rows.filter(r => r.some(c => c.trim())).map(r => Object.fromEntries(head.map((h, i) => [h, r[i]])));
+}
+// Lignes (une par série ou par exercice) → séances groupées par jour
+function lignesVersSeances(lignes) {
+  const cle = (o, mots) => Object.keys(o).find(k => mots.some(m => norm(k).split(' ').includes(m) || norm(k) === m));
+  const parJour = new Map();
+  for (const o of lignes) {
+    const kD = cle(o, ['date', 'datum', 'jour', 'day', 'start']), kE = cle(o, ['exercise', 'exercice', 'oefening', 'name', 'nom', 'machine', 'title']);
+    const kP = cle(o, ['weight', 'poids', 'gewicht', 'kg', 'charge', 'load']), kR = cle(o, ['reps', 'rep', 'repetitions', 'herhalingen', 'repetition']);
+    const kS = cle(o, ['sets', 'series', 'serie', 'set']), kN = cle(o, ['workout', 'seance', 'training', 'session']);
+    const d = lireDate(kD && o[kD]); if (!d || !kE || !o[kE]) continue;
+    const jour = d.toDateString();
+    if (!parJour.has(jour)) parJour.set(jour, { date: d, nom: (kN && o[kN]) || 'Séance importée', ex: new Map() });
+    const se = parJour.get(jour), nomEx = String(o[kE]).trim();
+    if (!se.ex.has(nomEx)) se.ex.set(nomEx, []);
+    const p = num(kP && o[kP]), rr = Math.round(num(kR && o[kR])), nS = kS ? Math.round(num(o[kS])) : 0;
+    const rep = kS && /sets|series/.test(norm(kS)) && nS > 1 && nS < 15 ? nS : 1;
+    for (let k = 0; k < rep; k++) if (rr > 0 || p > 0) se.ex.get(nomEx).push({ p, r: rr || 1 });
+  }
+  return [...parJour.values()].map(s => ({ date: s.date, nom: s.nom, duree: 60, ex: [...s.ex.entries()].map(([nom, sets]) => ({ nom, id: trouverExo(nom), muscle: null, sets })).filter(e => e.sets.length) })).filter(s => s.ex.length);
+}
+function jsonVersSeances(d) {
+  const tab = Array.isArray(d) ? d : (Object.values(d).find(Array.isArray) || []);
+  if (tab.length && tab[0] && (tab[0].exercises || tab[0].exercices)) // format « séances » imbriqué
+    return tab.map(w => ({ date: lireDate(w.date || w.start || w.startDate), nom: w.name || w.nom || w.title || 'Séance importée', duree: Math.round(num(w.duration || w.duree) / (num(w.duration) > 600 ? 60 : 1)) || 60,
+      ex: (w.exercises || w.exercices).map(e => { const nom = e.name || e.nom || e.title || e.exercise; return { nom, id: trouverExo(nom), sets: (e.sets || e.series || []).map(x => ({ p: num(x.weight ?? x.poids ?? x.kg), r: Math.round(num(x.reps ?? x.repetitions)) || 1 })) }; }).filter(e => e.sets.length) })).filter(s => s.date && s.ex.length);
+  return lignesVersSeances(tab.map(o => Object.fromEntries(Object.entries(o).map(([k, v]) => [norm(k), v]))));
+}
+async function imageEnBase64(f) { // réduite à 1568 px max : lisible et légère
+  const img = await createImageBitmap(f), k = Math.min(1, 1568 / Math.max(img.width, img.height));
+  const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+  return c.toDataURL('image/jpeg', .85).split(',')[1];
+}
+async function extraireIA(contenu) {
+  const A = await chargerSDK();
+  const client = new A({ apiKey: db.ia.key, dangerouslyAllowBrowser: true });
+  const ids = LIB.map(e => e.id);
+  const serie = { type: 'object', properties: { poids: { type: 'number' }, reps: { type: 'integer' } }, required: ['poids', 'reps'], additionalProperties: false };
+  const exo = { type: 'object', properties: { exercice_id: { type: 'string', enum: [...ids, 'autre'] }, nom_original: { type: 'string' }, muscle: { type: 'string', enum: M }, series: { type: 'array', items: serie } }, required: ['exercice_id', 'nom_original', 'muscle', 'series'], additionalProperties: false };
+  const seance = { type: 'object', properties: { date: { type: 'string', description: 'AAAA-MM-JJ' }, nom: { type: 'string' }, duree_min: { type: 'number' }, exercices: { type: 'array', items: exo } }, required: ['date', 'nom', 'duree_min', 'exercices'], additionalProperties: false };
+  const stream = client.beta.messages.stream({
+    model: 'claude-opus-5-5', max_tokens: 32000,
+    betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default',
+    output_config: { effort: 'medium', format: { type: 'json_schema', schema: { type: 'object', properties: { seances: { type: 'array', items: seance }, remarque: { type: 'string' } }, required: ['seances', 'remarque'], additionalProperties: false } } },
+    system: `Tu extrais des séances de musculation à partir de captures d'écran ou de texte (souvent l'app Basic-Fit, ou une autre app de sport). Aujourd'hui : ${new Date().toISOString().slice(0, 10)}. Si l'année manque, prends la date passée la plus proche.
+Pour chaque exercice, choisis l'exercice_id le plus proche parmi la liste (machines comprises) ; sinon « autre » avec son muscle principal. Liste : ${LIB.map(e => e.id + ' = ' + e.nom).join(' ; ')}.
+Une entrée « series » par série réalisée (poids en kg, 0 pour le poids du corps). Si seul un total est indiqué (ex. 3×10 à 40 kg), crée 3 séries de 10 reps à 40 kg. Si la durée est inconnue, mets 60. N'invente aucune donnée absente ; signale dans « remarque » ce qui est illisible ou incertain (en français, une phrase).`,
+    messages: [{ role: 'user', content: contenu }],
+  });
+  const fin = await stream.finalMessage();
+  if (fin.stop_reason === 'refusal') throw new Error('refus');
+  const json = JSON.parse(texteBloc(fin.content));
+  return { remarque: json.remarque, seances: json.seances.map(s => ({ date: lireDate(s.date), nom: s.nom || 'Séance importée', duree: s.duree_min || 60, ex: s.exercices.map(e => ({ nom: e.nom_original, id: e.exercice_id === 'autre' ? (trouverExo(e.nom_original) || null) : e.exercice_id, muscle: e.muscle, sets: e.series.map(x => ({ p: x.poids, r: x.reps })) })).filter(e => e.sets.length) })).filter(s => s.date && s.ex.length) };
+}
+function modalImport(etat) {
+  const I = state.imp || (state.imp = {});
+  if (etat) Object.assign(I, etat);
+  let corpsHtml;
+  if (I.attente) corpsHtml = `<div style="text-align:center;padding:30px 0"><span class="dots"><i></i><i></i><i></i></span><p class="mute">${esc(I.attente)}</p></div>`;
+  else if (I.seances) {
+    const n = I.seances.length, sel = I.seances.filter(x => x.ok).length;
+    corpsHtml = n ? `<p class="mute small" style="margin-top:0">${n} séance(s) trouvée(s). Décoche celles que tu ne veux pas importer.</p>${I.remarque ? `<p class="small" style="color:var(--yel)">ℹ️ ${esc(I.remarque)}</p>` : ''}
+      <div class="list">${I.seances.map((x, k) => `<div><label class="row" style="align-items:flex-start"><input type="checkbox" data-a="impSel" data-v="${k}" ${x.ok ? 'checked' : ''} style="width:22px;height:22px;accent-color:#a855f7;margin-top:2px"><span class="sp"><b>${esc(x.nom)}</b> <span class="small mute">· ${fmtDate(x.date, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}${x.doublon ? ' · déjà dans l\'app' : ''}</span>
+      <span class="small mute" style="display:block">${x.ex.map(e => `${esc(e.id ? EX[e.id].nom : e.nom + ' (nouveau)')} ${e.sets.length}×${e.sets[0].r}${e.sets[0].p ? ' @ ' + kg(e.sets[0].p) + ' kg' : ''}`).join(' · ')}</span></span></label></div>`).join('')}</div>
+      <button class="btn" style="margin-top:14px" data-a="impGo">Importer ${sel} séance(s)</button><button class="btn sec" data-a="impReset">Recommencer</button>`
+      : `<p>Aucune séance reconnue dans ce fichier.</p>${I.remarque ? `<p class="small mute">${esc(I.remarque)}</p>` : ''}<button class="btn sec" data-a="impReset">Réessayer</button>`;
+  } else corpsHtml = `<p class="mute small" style="margin-top:0">Ajoute ton historique Basic-Fit (ou d'une autre app) : tes courbes, records et le coach en tiendront compte.</p>
+    <button class="opt" data-a="impPhotos"><span class="oi">📸</span><span class="sp"><b>Captures d'écran</b><span class="small mute" style="display:block">Fais des captures de tes séances dans l'app Basic-Fit, l'IA les lit pour toi${db.ia.key ? '' : ' (nécessite le coach IA)'}</span></span></button>
+    <button class="opt" style="margin-top:10px" data-a="impDoc"><span class="oi">📄</span><span class="sp"><b>Fichier</b><span class="small mute" style="display:block">CSV, JSON ou TXT : export de tes données Basic-Fit, Strong, Hevy…</span></span></button>
+    <div class="opt" style="margin-top:10px;display:block"><b>📋 Coller du texte</b><textarea id="impTexte" rows="4" placeholder="Ex. : 12/11 – Leg press 3×12 à 80 kg, Chest press 3×10 à 45 kg…" style="width:100%;margin-top:8px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px;color:inherit;font:inherit;font-size:16px"></textarea>
+    <button class="btn sec" style="margin-top:8px;min-height:44px" data-a="impTexte">Analyser le texte</button></div>
+    <details style="margin-top:12px"><summary class="small">Comment récupérer mes données Basic-Fit ?</summary><ol class="small mute">
+    <li><b>Le plus simple</b> : dans l'app Basic-Fit, ouvre l'historique de tes entraînements et fais une capture de chaque séance (charges et répétitions visibles). Tu peux en sélectionner plusieurs d'un coup.</li>
+    <li><b>Export complet</b> : tu peux demander à Basic-Fit une copie de tes données personnelles (droit d'accès RGPD, via leur service client ou leur page vie privée). Importe ici le fichier reçu ; s'il est en PDF, fais-en des captures.</li></ol></details>`;
+  modal(`<div class="row"><div class="sp"><div class="kicker">IMPORT</div><div class="big">Mes séances Basic-Fit</div></div><button class="pill" data-a="impFermer">Fermer</button></div>
+  <input type="file" id="impPhotosIn" accept="image/*" multiple hidden data-a="impPhotosIn"><input type="file" id="impDocIn" accept=".csv,.json,.txt,text/*,application/json" hidden data-a="impDocIn">
+  <div style="margin-top:12px">${corpsHtml}</div>`);
+}
+function preparerImport(res) {
+  res.seances.forEach(x => {
+    x.doublon = db.sessions.some(s => new Date(s.date).toDateString() === x.date.toDateString() && x.ex.every(e => s.ex.some(y => y.id === e.id)));
+    x.ok = !x.doublon;
+  });
+  res.seances.sort((a, b) => b.date - a.date);
+  modalImport({ attente: null, seances: res.seances, remarque: res.remarque || '' });
+}
+async function analyserIA(contenu, message) {
+  if (!db.ia.key) { toast("Active d'abord le coach IA (Réglages) pour lire des captures ou du texte libre"); return; }
+  modalImport({ attente: message });
+  try { preparerImport(await extraireIA(contenu)); }
+  catch (e) { modalImport({ attente: null }); toast(Anthropic && e instanceof Anthropic.AuthenticationError ? 'Clé API invalide' : "L'analyse a échoué, réessaie avec moins d'images à la fois"); }
+}
+function devinerMuscle(nom) {
+  const n = norm(nom), t = [['quadriceps', ['leg', 'jambe', 'quad', 'cuisse', 'squat', 'been']], ['ischios', ['ischio', 'hamstring']], ['fessiers', ['glute', 'fessier', 'hip', 'hanche', 'bil']], ['mollets', ['calf', 'mollet', 'kuit']],
+    ['abdos', ['abdo', 'ab ', 'core', 'torso', 'oblique', 'crunch', 'buik', 'gainage', 'plank']], ['dos', ['back', 'dos', 'row', 'lat', 'rug', 'pull']], ['epaules', ['shoulder', 'epaule', 'delt', 'schouder']],
+    ['pectoraux', ['chest', 'pec', 'bench', 'borst', 'couche']], ['biceps', ['bicep', 'curl']], ['triceps', ['tricep']], ['lombaires', ['lombaire', 'lower back', 'extension dos']]];
+  for (const [m, mots] of t) if (mots.some(w => (' ' + n + ' ').includes(w.trim().length < 3 ? ' ' + w : w))) return m;
+  return null;
+}
+function importer() {
+  const I = state.imp, choisies = I.seances.filter(x => x.ok);
+  db.exosPerso = db.exosPerso || [];
+  for (const x of choisies) {
+    const ex = x.ex.map(e => {
+      let id = e.id;
+      if (!id) { // exercice inconnu : on le crée
+        id = 'perso_' + norm(e.nom).replace(/ /g, '_').slice(0, 30);
+        if (!EX[id]) { const m = e.muscle && MUSCLES[e.muscle] ? e.muscle : devinerMuscle(e.nom); const n = { id, nom: e.nom, p: m ? [m] : [], s: [], min: 8, max: 12, inc: 2.5, poly: false, repos: 90 }; db.exosPerso.push(n); LIB.push(Object.assign({}, n)); EX[id] = LIB[LIB.length - 1]; }
+      }
+      return { id, sets: e.sets.map(s => ({ p: s.p || 0, r: s.r || 1, f: true })) };
+    });
+    db.sessions.push({ id: uid(), nom: x.nom, date: x.date.getTime(), duree: (x.duree || 60) * 60000, ex, src: 'import' });
+  }
+  appliquerProfil(); save(); state.imp = null; fermerModal(); state.tab = 'progres'; render(); window.scrollTo(0, 0);
+  toast(`${choisies.length} séance(s) importée(s) 📥`);
+}
+
 // ---------- Coach IA ----------
 const QUESTIONS = ['Quelles charges pour ma prochaine séance ?', 'Analyse ma semaine', 'Je stagne, que faire ?', 'Comment progresser plus vite ?', 'Combien de protéines par jour ?'];
 function vueCoach() {
@@ -966,7 +1137,8 @@ function renderMini() {
 function vueProgres() {
   const f = finies();
   let h = '<div class="hello">Statistiques</div><h1>Progrès</h1>';
-  if (!f.length) h += '<div class="card mute">Termine ta première séance pour voir ta progression.</div>';
+  h += `<button class="btn sec" style="margin-bottom:12px" data-a="import">📥 Importer mes séances Basic-Fit</button>`;
+  if (!f.length) h += '<div class="card mute">Termine ta première séance ou importe ton historique pour voir ta progression.</div>';
   else {
     const ids = [...new Set(f.flatMap(s => s.ex.map(e => e.id)))].filter(id => EX[id]);
     if (!ids.includes(state.exo)) state.exo = ids[0];
@@ -986,7 +1158,7 @@ function vueProgres() {
       const x = historique(id), b = x.reduce((m, y) => best1rm(y.e) > (m ? best1rm(m.e) : 0) ? y : m, null);
       return `<div class="row"><div class="sp">${EX[id].nom}${b ? `<div class="small mute">${fmtDate(b.date, { day: 'numeric', month: 'short', year: 'numeric' })}</div>` : ''}</div><div style="text-align:right"><b>${kg(Math.max(0, ...x.map(y => chargeMax(y.e))))} kg</b><div class="small mute">1RM ≈ ${kg(b ? best1rm(b.e) : 0)} kg</div></div></div>`;
     }).join('')}</div>`;
-    h += `<h2>HISTORIQUE</h2><div class="card list">${f.slice().reverse().map(s => `<div><button class="row" style="width:100%;text-align:left" data-a="detail" data-v="${s.id}"><div class="sp"><div class="b">${esc(s.nom)}</div><div class="small mute">${fmtDate(s.date)} · ${nbSeries(s)} séries · ${Math.round((s.duree || 0) / 60000)} min</div></div><span class="mute">›</span></button></div>`).join('')}</div>`;
+    h += `<h2>HISTORIQUE</h2><div class="card list">${f.slice().reverse().map(s => `<div><button class="row" style="width:100%;text-align:left" data-a="detail" data-v="${s.id}"><div class="sp"><div class="b">${esc(s.nom)}</div><div class="small mute">${fmtDate(s.date)} · ${nbSeries(s)} séries · ${Math.round((s.duree || 0) / 60000)} min${s.src === 'import' ? ' · importée' : ''}</div></div><span class="mute">›</span></button></div>`).join('')}</div>`;
   }
   const P = db.poids.slice().sort((a, b) => a.d - b.d);
   h += `<h2>POIDS CORPOREL</h2><div class="card">${chart([{ col: '#7dd3fc', pts: P.map(p => ({ x: p.d, y: p.kg })) }], 150)}
@@ -1051,6 +1223,7 @@ function vueReglages() {
   <li>Active l'option ci-dessous : chaque poids saisi dans Muscu sera ajouté à Santé.</li></ol></details>
   <label class="row" style="margin-top:12px"><span class="sp">Envoyer mes pesées vers Santé</span><input type="checkbox" data-a="santeExport" ${db.sante.export ? 'checked' : ''} style="width:24px;height:24px;accent-color:#a855f7"></label></div>
   <h2>SAUVEGARDE</h2><div class="card"><p class="small mute" style="margin-top:0">Tes données restent sur ton téléphone. Fais une sauvegarde de temps en temps.</p>
+  <button class="btn sec" data-a="import">📥 Importer mes séances Basic-Fit / autre app</button>
   <button class="btn sec" data-a="export">Exporter mes données</button><label class="btn sec" style="margin-top:10px">Importer une sauvegarde<input type="file" accept="application/json,.json" data-a="import" hidden></label></div>
   <p class="small mute" style="text-align:center;margin-top:24px">Muscu · version ${VERSION}</p>
   <h2>LE COACH</h2><div class="card small mute">Reste sur une charge jusqu'à faire le haut de la fourchette de reps sur toutes les séries, puis augmente. Deux séances ratées de suite → décharge de 10 %.</div>`;
@@ -1202,6 +1375,13 @@ document.addEventListener('click', async ev => {
     }
     case 'profil': state.etape = 0; modalProfil(); break;
     case 'fond': modalFond(); break;
+    case 'import': state.imp = null; modalImport(); break;
+    case 'impFermer': state.imp = null; fermerModal(); break;
+    case 'impReset': state.imp = null; modalImport(); break;
+    case 'impPhotos': if (!db.ia.key) { toast("Active d'abord le coach IA dans Réglages"); break; } $('#impPhotosIn').click(); break;
+    case 'impDoc': $('#impDocIn').click(); break;
+    case 'impTexte': { const t = $('#impTexte').value.trim(); if (!t) { toast('Colle d\'abord ton texte'); break; } analyserIA([{ type: 'text', text: 'Voici mon historique :\n' + t }], 'Le coach lit ton texte…'); break; }
+    case 'impGo': if (state.imp && state.imp.seances.some(x => x.ok)) importer(); else toast('Coche au moins une séance'); break;
     case 'fondSet': {
       const sc = SCENES[v];
       if (sc.perso && !(db.ui.medias || {})[sc.perso]) { const inp = $('#fondFichier'); inp.accept = sc.perso + '/*'; inp.click(); break; }
@@ -1240,6 +1420,23 @@ document.addEventListener('change', ev => {
   }
   else if (a === 'exo') { state.exo = t.value; render(); }
   else if (a === 'santeExport') { db.sante.export = t.checked; save(); }
+  else if (a === 'impSel') { state.imp.seances[+t.dataset.v].ok = t.checked; modalImport(); }
+  else if (a === 'impPhotosIn' && t.files.length) {
+    const fichiers = [...t.files].slice(0, 12);
+    Promise.all(fichiers.map(imageEnBase64)).then(b64 => analyserIA([...b64.map(d => ({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: d } })), { type: 'text', text: 'Extrais toutes les séances visibles sur ces captures.' }], `Le coach lit tes ${fichiers.length} capture(s)…`))
+      .catch(() => toast('Impossible de lire ces images'));
+    if (t.files.length > 12) toast('12 captures max à la fois : importe le reste ensuite');
+  }
+  else if (a === 'impDocIn' && t.files[0]) {
+    t.files[0].text().then(txt => {
+      let res = null;
+      try { res = { seances: jsonVersSeances(JSON.parse(txt)) }; } catch (e) { }
+      if (!res || !res.seances.length) { try { const lg = parseCSV(txt); if (lg.length) res = { seances: lignesVersSeances(lg) }; } catch (e) { } }
+      if (res && res.seances.length) preparerImport(res);
+      else if (db.ia.key) analyserIA([{ type: 'text', text: 'Voici un export de mon historique :\n' + txt.slice(0, 150000) }], 'Format inconnu : le coach analyse le fichier…');
+      else modalImport({ seances: [], remarque: "Format non reconnu. Active le coach IA pour qu'il lise ce fichier, ou essaie les captures d'écran." });
+    });
+  }
   else if (a === 'iaSerie') { db.ia.serie = t.checked; save(); }
   else if (a === 'fondEco') { db.ui.eco = t.checked; save(); }
   else if (a === 'pluieSur') { db.ui.pluieSur = t.checked; save(); Fond.appliquer(); modalFond(); }
