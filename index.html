@@ -148,6 +148,11 @@ a{color:var(--acc)}
 .tv-image::before,.tv-video::before{position:absolute;top:12px;left:12px;font-size:24px}.tv-image::before{content:"🖼️"}.tv-video::before{content:"🎬"}
 .apercuFond{width:44px;height:44px;border-radius:12px;flex:none;border:1px solid rgba(255,255,255,.15)}
 input[type=range]{width:100%;accent-color:#a855f7;margin:6px 0}
+.exo-lien{text-align:left;color:inherit;font:inherit;padding:0}.exo-lien.b{font-weight:700}
+.vid-badge{font-size:11px;font-weight:700;color:#d8b4fe;background:var(--accs);border-radius:999px;padding:2px 8px;margin-left:4px;vertical-align:2px}
+.video{position:relative;width:100%;aspect-ratio:16/9;border-radius:16px;overflow:hidden;background:#000}
+.video.vert{aspect-ratio:9/16;max-height:62vh;width:auto;margin:0 auto}
+.video iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
 /* Aperçu des widgets */
 .wgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .wid{aspect-ratio:1;border-radius:24px;background:linear-gradient(160deg,#1d1630,#0b0a12);border:1px solid rgba(255,255,255,.07);padding:14px;display:flex;flex-direction:column;justify-content:flex-end;position:relative;box-shadow:0 10px 30px -12px #000}
@@ -205,6 +210,6 @@ input[type=range]{width:100%;accent-color:#a855f7;margin:6px 0}
 </div>
 <div id="toast"></div>
 <div id="modal"></div>
-<script src="app.js?v=13"></script>
+<script src="app.js?v=14"></script>
 </body>
 </html>

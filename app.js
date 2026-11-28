@@ -1,6 +1,6 @@
 'use strict';
 {
-const VERSION = '13 (analyse)';
+const VERSION = '14 (démos vidéo)';
 // ============================================================
 //  Données de base : muscles, exercices, programmes
 // ============================================================
@@ -758,7 +758,7 @@ function vueApercu() {
   <div class="card hero"><div class="row" style="align-items:flex-start"><div class="sp"><div class="kicker">${enc ? 'SÉANCE EN COURS' : 'PROCHAINE SÉANCE'}</div>
   <div class="big">${esc(enc ? enc.nom : p.nom)}</div>${enc ? '' : `<div class="small mute">${p.ex.length} exercices · ${p.ex.reduce((a, x) => a + x[1], 0)} séries · ~${db.reglages.duree} min</div>`}</div>${prochainCreneau()}</div>
   <div class="list" style="margin:12px 0 16px">`;
-  if (!enc) h += p.ex.map(([id, n]) => { const ex = EX[id], s = suggestion(ex); return `<div class="row"><span class="sp">${ex.nom}</span><span class="mute small" style="font-variant-numeric:tabular-nums">${n} × ${s.r}${s.p ? ' · ' + kg(s.p) + ' kg' : ''}</span></div>`; }).join('');
+  if (!enc) h += p.ex.map(([id, n]) => { const ex = EX[id], s = suggestion(ex); return `<div class="row"><button class="sp exo-lien" data-a="fiche" data-v="${id}">${esc(ex.nom)}</button><span class="mute small" style="font-variant-numeric:tabular-nums">${n} × ${s.r}${s.p ? ' · ' + kg(s.p) + ' kg' : ''}</span></div>`; }).join('');
   h += `</div><button class="btn" data-a="${enc ? 'reprendre' : 'demarrer'}">${ICO.play}${enc ? 'Reprendre la séance' : 'Commencer la séance'}</button>
   ${enc ? '' : `<div class="row" style="gap:10px;margin-top:10px"><button class="btn sec" data-a="choisirSeance">Autre séance</button><button class="btn sec" style="margin:0" data-a="cible">Séance ciblée</button></div>`}</div>`;
   h += `<button class="card row" style="width:100%;text-align:left;color:inherit;font:inherit" data-a="analyse"><span class="ic" style="width:42px;height:42px;border-radius:14px;display:grid;place-items:center;background:var(--grad);flex:none"><svg viewBox="0 0 24 24" style="width:22px;height:22px;fill:none;stroke:#fff;stroke-width:2;stroke-linecap:round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></span><span class="sp"><b>Mon analyse complète</b><span class="small mute" style="display:block">${esc(analyse().resume.slice(0, 2).join(' · ') || 'Ta situation et ton plan d\'action')}</span></span><span class="mute">›</span></button>`;
@@ -797,7 +797,7 @@ function vueSeance() {
   let h = `<div class="topbar"><button class="pill" data-a="abandon">Abandonner</button><div class="sp" style="text-align:center"><div class="b">${esc(s.nom)}</div><div class="small mute timer" id="chrono"></div></div><button class="pill on" data-a="terminer">Terminer</button></div>`;
   s.ex.forEach((e, i) => {
     const ex = EX[e.id], sug = suggestion(ex), hist = historique(e.id), prev = hist.length ? hist[hist.length - 1].e : null;
-    h += `<div class="card"><div class="row"><div class="sp"><div class="b">${ex.nom}</div>
+    h += `<div class="card"><div class="row"><div class="sp"><button class="b exo-lien" data-a="fiche" data-v="${e.id}">${esc(ex.nom)} <span class="vid-badge">${(db.videos || {})[e.id] ? '▶︎ démo' : 'ⓘ'}</span></button>
     <div class="small mute">Objectif ${ex.min}–${ex.max} reps · repos ${Math.floor(ex.repos / 60)} min${ex.repos % 60 ? ' ' + ex.repos % 60 : ''}</div>
     ${prev ? `<div class="small mute">Dernière fois : ${resume(prev)}</div>` : ''}
     ${zoneDe(e.id).length ? `<div class="small" style="color:var(--yel);margin-top:4px">⚠️ Zone sensible (${zoneDe(e.id).join(', ').toLowerCase()}) : échauffe-toi bien, charge modérée, arrête si douleur.</div>` : ''}</div><button class="pill" data-a="supprExo" data-i="${i}" aria-label="Supprimer l'exercice">✕</button></div>`;
@@ -849,7 +849,7 @@ function ficheMuscle(m) {
   <div class="bodies" style="max-width:260px;margin:12px auto">${corpsSVG(true, c, 'Face', false)}${corpsSVG(false, c, 'Dos', false)}</div>
   <div class="stat3"><div><b style="color:${st === 'pret' ? 'var(--ink)' : STATUTS[st][1]}">${STATUTS[st][0]}</b><span class="small mute">État</span></div><div><b>${kg(v)}</b><span class="small mute">Séries 7 j</span></div><div><b>${d ? relatif(d) : '—'}</b><span class="small mute">Dernière fois</span></div></div>
   <p class="small mute">${v < 10 ? `Pour progresser, vise 10 à 20 séries par semaine sur ce muscle (il en manque ${kg(10 - v)}).` : v > 20 ? 'Volume élevé cette semaine : laisse-le récupérer.' : 'Volume idéal cette semaine.'}</p>
-  <h2>EXERCICES</h2><div class="list">${exs.map(e => `<div class="row"><span class="sp">${e.nom}</span><span class="small mute">${e.min}–${e.max} reps</span></div>`).join('')}</div>
+  <h2>EXERCICES</h2><div class="list">${exs.map(e => `<div class="row"><button class="sp exo-lien" data-a="fiche" data-v="${e.id}">${esc(e.nom)} ⓘ</button><span class="small mute">${e.min}–${e.max} reps</span></div>`).join('')}</div>
   <button class="btn" style="margin-top:14px" data-a="cibleMuscle" data-v="${m}">Créer une séance ${MUSCLES[m].split(' ')[0].toLowerCase()}</button>`);
 }
 // ---------- Séance ciblée ----------
@@ -1314,6 +1314,85 @@ function vueAnalyse() {
   return h;
 }
 
+// ---------- Fiches exercices : technique + vidéo de démonstration ----------
+// [nom anglais pour la recherche vidéo, 3 points clés]
+const TECH = {
+  dc_barre: ['barbell bench press', ['Omoplates serrées et basses, léger cambré, pieds au sol.', 'Descends la barre au bas des pectoraux, coudes à ~45° du buste.', 'Pousse en gardant les fesses sur le banc et les poignets droits.']],
+  dc_halteres: ['dumbbell bench press', ['Omoplates serrées, haltères au-dessus des épaules.', 'Descends lentement jusqu\'à sentir l\'étirement des pecs.', 'Pousse en rapprochant légèrement les haltères en haut.']],
+  dc_incline_halteres: ['incline dumbbell press', ['Banc incliné à 30°, pas plus.', 'Coudes légèrement sous les épaules, descente contrôlée.', 'Pousse vers le haut sans cogner les haltères.']],
+  chest_press: ['chest press machine', ['Règle le siège : poignées à hauteur du milieu des pecs.', 'Dos collé au dossier, omoplates serrées.', 'Pousse sans verrouiller les coudes, retour lent.']],
+  pec_deck: ['pec deck fly', ['Coudes légèrement fléchis et fixes.', 'Ramène les bras en serrant les pectoraux.', 'Retour lent jusqu\'à l\'étirement, sans à-coup.']],
+  ecarte_poulie: ['cable chest fly', ['Un pied en avant, buste légèrement penché.', 'Bras en arc de cercle, coudes un peu fléchis.', 'Serre les pecs 1 s en fin de mouvement.']],
+  ecarte_halteres: ['dumbbell fly', ['Coudes légèrement fléchis tout le long.', 'Descends en arc jusqu\'à hauteur des épaules.', 'Remonte en « serrant un tronc d\'arbre ».']],
+  dips: ['chest dips', ['Buste légèrement penché en avant pour les pecs.', 'Descends jusqu\'à ce que les épaules soient au niveau des coudes.', 'Épaules basses, loin des oreilles.']],
+  pompes: ['push up proper form', ['Corps gainé, droit des épaules aux talons.', 'Mains un peu plus larges que les épaules.', 'Poitrine près du sol, coudes à ~45°.']],
+  tractions: ['pull up proper form', ['Prise un peu plus large que les épaules.', 'Commence en abaissant les omoplates, puis tire les coudes vers les hanches.', 'Menton au-dessus de la barre, descente contrôlée bras tendus.']],
+  tractions_assistees: ['assisted pull up machine', ['Plus il y a de poids, plus c\'est facile.', 'Tire les coudes vers le bas et l\'arrière.', 'Descends lentement jusqu\'aux bras tendus.']],
+  tirage_vertical: ['lat pulldown', ['Cuisses bloquées, buste légèrement incliné en arrière.', 'Tire la barre vers le haut de la poitrine.', 'Pense « coudes dans les poches », pas avec les bras.']],
+  tirage_horizontal: ['seated cable row', ['Dos droit, poitrine sortie, pieds calés.', 'Tire la poignée vers le nombril en serrant les omoplates.', 'Ne balance pas le buste, retour lent.']],
+  rowing_barre: ['barbell row', ['Buste penché à ~45°, dos plat, genoux fléchis.', 'Tire la barre vers le bas du ventre.', 'Serre les omoplates en haut, sans te redresser.']],
+  rowing_haltere: ['one arm dumbbell row', ['Main et genou en appui sur le banc, dos plat.', 'Tire le coude vers la hanche.', 'Ne tourne pas le buste pour tricher.']],
+  dev_militaire: ['overhead press barbell', ['Debout, fessiers et abdos serrés.', 'Barre devant le visage, puis passe la tête sous la barre en haut.', 'Ne te cambre pas : gainage maximal.']],
+  shoulder_press_machine: ['shoulder press machine', ['Poignées à hauteur des épaules au départ.', 'Dos collé au dossier.', 'Pousse sans verrouiller, redescends jusqu\'aux oreilles.']],
+  dev_halteres_assis: ['seated dumbbell shoulder press', ['Dossier presque vertical, dos collé.', 'Haltères à hauteur des oreilles au départ.', 'Pousse en arc vers le haut, sans cambrer.']],
+  elev_laterales: ['dumbbell lateral raise', ['Charge légère : ce sont les épaules qui travaillent, pas l\'élan.', 'Monte les coudes jusqu\'à hauteur des épaules.', 'Petit doigt légèrement plus haut, descente lente.']],
+  face_pull: ['face pull cable', ['Poulie à hauteur du visage, corde.', 'Tire vers le front en écartant les mains.', 'Finis coudes hauts, omoplates serrées.']],
+  oiseau: ['rear delt dumbbell fly', ['Buste penché presque à l\'horizontale, dos plat.', 'Écarte les bras sur les côtés, coudes légèrement fléchis.', 'Charge légère, mouvement contrôlé.']],
+  shrugs: ['dumbbell shrug', ['Bras tendus, haltères le long du corps.', 'Monte les épaules vers les oreilles.', 'Tiens 1 s en haut, sans rouler les épaules.']],
+  curl_barre: ['barbell curl', ['Coudes collés au corps et immobiles.', 'Monte sans balancer le buste.', 'Descends lentement jusqu\'aux bras presque tendus.']],
+  curl_marteau: ['hammer curl', ['Prise neutre (pouces vers le haut).', 'Coudes fixes le long du corps.', 'Contrôle la descente.']],
+  ext_triceps_poulie: ['tricep pushdown', ['Coudes collés au corps et fixes.', 'Pousse jusqu\'aux bras tendus, serre les triceps.', 'Remonte jusqu\'à 90° seulement.']],
+  ext_triceps_haltere: ['overhead dumbbell tricep extension', ['Coudes pointés vers le haut, proches de la tête.', 'Descends l\'haltère derrière la tête.', 'Tends les bras sans écarter les coudes.']],
+  barre_front: ['skull crusher', ['Allongé, bras verticaux, barre EZ si possible.', 'Descends vers le front en pliant seulement les coudes.', 'Coudes fixes, ne les écarte pas.']],
+  squat: ['barbell back squat', ['Barre sur les trapèzes, pieds largeur d\'épaules, pointes légèrement ouvertes.', 'Descends hanches en arrière, genoux dans l\'axe des pieds, dos droit.', 'Remonte en poussant dans tout le pied, cuisses au moins parallèles.']],
+  goblet_squat: ['goblet squat', ['Haltère contre la poitrine, coudes vers le bas.', 'Descends entre les genoux, buste droit.', 'Pousse dans les talons pour remonter.']],
+  presse: ['leg press', ['Pieds largeur d\'épaules au milieu de la plateforme.', 'Descends jusqu\'à ~90° sans décoller le bas du dos.', 'Pousse sans verrouiller les genoux.']],
+  fentes_bulgares: ['bulgarian split squat', ['Pied arrière posé sur un banc.', 'Descends droit, genou avant au-dessus du pied.', 'Pousse dans le talon avant.']],
+  leg_extension: ['leg extension machine', ['Genou aligné avec l\'axe de la machine.', 'Tends les jambes et serre les quadriceps 1 s.', 'Redescends lentement.']],
+  leg_curl: ['lying leg curl', ['Hanches collées au banc.', 'Ramène les talons vers les fesses.', 'Descente lente et contrôlée.']],
+  sdt_roumain: ['romanian deadlift', ['Genoux légèrement fléchis et fixes.', 'Pousse les hanches en arrière, barre le long des cuisses, dos plat.', 'Descends jusqu\'à l\'étirement des ischios, remonte en serrant les fessiers.']],
+  sdt_halteres: ['dumbbell romanian deadlift', ['Haltères le long des cuisses, genoux souples.', 'Hanches en arrière, dos plat.', 'Remonte en serrant les fessiers.']],
+  souleve_terre: ['conventional deadlift', ['Barre au-dessus du milieu du pied, dos plat, poitrine sortie.', 'Pousse dans le sol, barre collée aux jambes.', 'Verrouille hanches et genoux ensemble, sans te pencher en arrière.']],
+  hip_thrust: ['barbell hip thrust', ['Haut du dos sur le banc, pieds à plat.', 'Monte les hanches jusqu\'à l\'alignement épaules-genoux.', 'Serre fort les fessiers 1 s, menton rentré.']],
+  abducteurs: ['hip abductor machine', ['Dos collé au dossier.', 'Écarte les jambes en contrôlant.', 'Retour lent sans laisser les charges claquer.']],
+  adducteurs: ['hip adductor machine', ['Dos collé au dossier.', 'Rapproche les jambes en serrant.', 'Ouvre lentement.']],
+  mollets_debout: ['standing calf raise', ['Avant du pied sur le bord, talons dans le vide.', 'Monte le plus haut possible, tiens 1 s.', 'Descends jusqu\'à l\'étirement complet.']],
+  mollets_halteres: ['dumbbell calf raise', ['Sur une marche, haltère en main.', 'Monte haut et tiens 1 s.', 'Descente complète et lente.']],
+  crunch_machine: ['ab crunch machine', ['Enroule le buste, ne tire pas avec les bras.', 'Expire en contractant les abdos.', 'Retour lent.']],
+  crunch_poulie: ['cable crunch', ['À genoux, corde derrière la tête.', 'Enroule le buste vers les genoux.', 'Les hanches ne bougent pas.']],
+  crunch_sol: ['crunch proper form', ['Bas du dos au sol.', 'Décolle les épaules en enroulant.', 'Ne tire pas sur la nuque.']],
+  releve_jambes: ['hanging leg raise', ['Suspendu, épaules engagées.', 'Monte les jambes en enroulant le bassin.', 'Pas d\'élan, descente contrôlée.']],
+  gainage_roue: ['ab wheel rollout', ['À genoux, abdos serrés, dos arrondi légèrement.', 'Avance la roue sans creuser le dos.', 'Reviens en contractant les abdos.']],
+};
+function idVideo(lien) {
+  const t = String(lien || '').trim();
+  const m = t.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/|embed\/|live\/))([\w-]{11})/) || t.match(/^([\w-]{11})$/);
+  if (!m) return null;
+  const tt = t.match(/[?&](?:t|start)=(\d+)(?:s)?/);
+  return { id: m[1], debut: tt ? +tt[1] : 0, court: /shorts\//.test(t) };
+}
+function rechercheYT(ex, court) {
+  const en = (TECH[ex.id] || [])[0], q = court ? `${en || ex.nom} form #shorts` : `${ex.nom} technique exécution`;
+  return 'https://www.youtube.com/results?search_query=' + encodeURIComponent(q) + (court ? '&sp=EgIYAQ%253D%253D' : '');
+}
+function ficheExo(id) {
+  const ex = EX[id]; if (!ex) return;
+  const v = (db.videos || {})[id], c = {};
+  ex.s.forEach(m => c[m] = '#6d3fc4'); ex.p.forEach(m => c[m] = '#c98bff');
+  const tech = TECH[id];
+  const lecteur = v ? `<div class="video ${v.court ? 'vert' : ''}"><iframe src="https://www.youtube-nocookie.com/embed/${v.id}?playsinline=1&rel=0&modestbranding=1${v.debut ? '&start=' + v.debut : ''}" title="Démonstration ${esc(ex.nom)}" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen loading="lazy"></iframe></div>
+    <button class="pill" style="margin-top:8px" data-a="videoSuppr" data-v="${id}">Changer de vidéo</button>` :
+    `<div class="card" style="background:var(--card2);margin:0"><b>🎬 Démo vidéo</b><p class="small mute" style="margin:6px 0 10px">Trouve une vidéo qui te plaît sur YouTube, copie son lien (Partager › Copier le lien) et colle-le ici : elle se lira ensuite directement dans l'app.</p>
+    <div class="row" style="gap:8px"><a class="btn sec" style="flex:1;min-height:44px;text-decoration:none" href="${rechercheYT(ex)}" target="_blank" rel="noopener">▶︎ Vidéos</a><a class="btn sec" style="flex:1;min-height:44px;text-decoration:none;margin:0" href="${rechercheYT(ex, true)}" target="_blank" rel="noopener">⚡ Shorts</a></div>
+    <div class="row" style="gap:8px;margin-top:10px"><input type="text" id="lienYT" placeholder="Colle le lien YouTube ici" autocomplete="off" autocapitalize="off"><button class="pill on" style="min-height:46px" data-a="videoColler" data-v="${id}">OK</button></div></div>`;
+  modal(`<div class="row"><div class="sp"><div class="kicker">${ex.p.map(m => MUSCLES[m]).join(' · ').toUpperCase() || 'EXERCICE'}</div><div class="big">${esc(ex.nom)}</div></div><button class="pill" data-a="fermerModal">Fermer</button></div>
+  <div style="margin-top:12px">${lecteur}</div>
+  ${tech ? `<h2>TECHNIQUE</h2><ol style="margin:0;padding-left:20px">${tech[1].map(t => `<li style="margin:6px 0">${t}</li>`).join('')}</ol>` : ''}
+  <h2>MUSCLES</h2><div class="row" style="align-items:center;gap:12px"><div class="bodies" style="width:150px;flex:none">${corpsSVG(true, c, '', false)}${corpsSVG(false, c, '', false)}</div>
+  <div class="small"><div><span style="color:#c98bff">●</span> Principaux : ${ex.p.map(m => MUSCLES[m]).join(', ') || '—'}</div>${ex.s.length ? `<div style="margin-top:4px"><span style="color:#6d3fc4">●</span> Secondaires : ${ex.s.map(m => MUSCLES[m]).join(', ')}</div>` : ''}
+  <div class="mute" style="margin-top:8px">${ex.min}–${ex.max} reps · repos ${Math.floor(ex.repos / 60)} min${ex.repos % 60 ? ' ' + ex.repos % 60 : ''}</div></div></div>`);
+}
+
 // ---------- Coach IA ----------
 const QUESTIONS = ['Quelles charges pour ma prochaine séance ?', 'Analyse ma semaine', 'Je stagne, que faire ?', 'Comment progresser plus vite ?', 'Combien de protéines par jour ?'];
 function vueCoach() {
@@ -1635,6 +1714,13 @@ document.addEventListener('click', async ev => {
     case 'profil': state.etape = 0; modalProfil(); break;
     case 'fond': modalFond(); break;
     case 'majWidgets': majWidgets(); break;
+    case 'fiche': ficheExo(v); break;
+    case 'videoColler': {
+      const vid = idVideo($('#lienYT').value);
+      if (!vid) { toast('Lien YouTube non reconnu'); break; }
+      db.videos = Object.assign(db.videos || {}, { [v]: vid }); save(); ficheExo(v); render(); toast('Vidéo enregistrée pour cet exercice 🎬'); break;
+    }
+    case 'videoSuppr': delete (db.videos || {})[v]; save(); ficheExo(v); render(); break;
     case 'analyse': state.analyse = true; state.detail = null; render(); window.scrollTo(0, 0); break;
     case 'fermerAnalyse': state.analyse = false; render(); window.scrollTo(0, 0); break;
     case 'iaAnalyse': state.analyse = false; demanderCoach("Fais une analyse complète de ma situation (composition corporelle, poids, régularité, progression de mes charges, volume par muscle) par rapport à mon objectif, puis donne-moi un plan précis pour les 8 prochaines semaines : entraînement, calories et protéines, cardio, et quand refaire mes mesures. Sois concret et chiffré."); break;
