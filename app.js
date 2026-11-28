@@ -1,6 +1,6 @@
 'use strict';
 {
-const VERSION = '14 (démos vidéo)';
+const VERSION = '15 (alternatives)';
 // ============================================================
 //  Données de base : muscles, exercices, programmes
 // ============================================================
@@ -104,7 +104,9 @@ const zoneDe = id => Object.entries(ZONES).filter(([z, [, ids]]) => db.profil.zo
 // Séance adaptée au profil : matériel, niveau, muscles prioritaires
 function planSeance(prog) {
   const P = db.profil, vus = new Set(), ex = [];
+  const remp = db.remplacements || {};
   for (let [id, n] of prog.ex) {
+    if (remp[id] && EX[remp[id]]) id = remp[id];
     if (P.materiel === 'maison' && SUB_MAISON[id]) id = SUB_MAISON[id];
     if (vus.has(id) || !EX[id]) continue;
     vus.add(id);
@@ -599,6 +601,9 @@ function contexteIA() {
   const Pf = db.profil;
   let t = `Profil : ${Pf.prenom || 'prénom inconnu'}${Pf.sexe ? ', ' + Pf.sexe : ''}${Pf.age ? ', ' + Pf.age + ' ans' : ''}${Pf.taille ? ', ' + Pf.taille + ' cm' : ''}, objectif « ${OBJECTIFS[Pf.objectif][0]} », niveau ${NIVEAUX[Pf.niveau][0].toLowerCase()}, entraînement ${Pf.materiel === 'maison' ? 'à la maison (haltères, poids du corps)' : 'en salle'}${Pf.priorites.length ? `, muscles prioritaires : ${Pf.priorites.map(m => MUSCLES[m]).join(', ')}` : ''}${Pf.zones.length ? `, zones sensibles : ${Pf.zones.map(z => ZONES[z][0]).join(', ')}` : ''}${Pf.poidsCible ? `, poids visé : ${kg(Pf.poidsCible)} kg` : ''}.
 `;
+  const Rm = Object.entries(db.remplacements || {}).filter(([a, b]) => EX[a] && EX[b]);
+  if (Rm.length) t += `Exercices qu'il n'aime pas (ne pas les proposer) : ${Rm.map(([a, b]) => `${EX[a].nom} (remplacé par ${EX[b].nom})`).join(', ')}.
+`;
   t += `Date du jour : ${fmtDate(now, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}.\n`;
   t += `Programme : ${r.n} séances/semaine (${PROGS[r.n].map(p => p.nom).join(', ')}), jours prévus : ${jours}, à ${r.heure}, ${r.duree} min.\n`;
   t += P.length ? `Poids corporel : ${kg(P[P.length - 1].kg)} kg (${P.length > 1 ? `${kg(P[0].kg)} kg le ${fmtDate(P[0].d, { day: 'numeric', month: 'short' })}` : 'une seule mesure'}).\n` : 'Poids corporel : inconnu.\n';
@@ -800,7 +805,7 @@ function vueSeance() {
     h += `<div class="card"><div class="row"><div class="sp"><button class="b exo-lien" data-a="fiche" data-v="${e.id}">${esc(ex.nom)} <span class="vid-badge">${(db.videos || {})[e.id] ? '▶︎ démo' : 'ⓘ'}</span></button>
     <div class="small mute">Objectif ${ex.min}–${ex.max} reps · repos ${Math.floor(ex.repos / 60)} min${ex.repos % 60 ? ' ' + ex.repos % 60 : ''}</div>
     ${prev ? `<div class="small mute">Dernière fois : ${resume(prev)}</div>` : ''}
-    ${zoneDe(e.id).length ? `<div class="small" style="color:var(--yel);margin-top:4px">⚠️ Zone sensible (${zoneDe(e.id).join(', ').toLowerCase()}) : échauffe-toi bien, charge modérée, arrête si douleur.</div>` : ''}</div><button class="pill" data-a="supprExo" data-i="${i}" aria-label="Supprimer l'exercice">✕</button></div>`;
+    ${zoneDe(e.id).length ? `<div class="small" style="color:var(--yel);margin-top:4px">⚠️ Zone sensible (${zoneDe(e.id).join(', ').toLowerCase()}) : échauffe-toi bien, charge modérée, arrête si douleur.</div>` : ''}</div><div class="row" style="gap:6px;flex:none"><button class="pill" data-a="altExo" data-i="${i}" aria-label="Remplacer l'exercice">⇄</button><button class="pill" data-a="supprExo" data-i="${i}" aria-label="Supprimer l'exercice">✕</button></div></div>`;
     e.sets.forEach((st, j) => {
       h += `<div class="set ${st.f ? 'done' : ''}"><span class="n">${j + 1}</span>
       <input type="text" inputmode="decimal" value="${st.p ? kg(st.p) : ''}" placeholder="kg" data-a="poids" data-i="${i}" data-j="${j}" aria-label="Charge en kg">
@@ -1375,6 +1380,27 @@ function rechercheYT(ex, court) {
   const en = (TECH[ex.id] || [])[0], q = court ? `${en || ex.nom} form #shorts` : `${ex.nom} technique exécution`;
   return 'https://www.youtube.com/results?search_query=' + encodeURIComponent(q) + (court ? '&sp=EgIYAQ%253D%253D' : '');
 }
+function alternatives(id, n = 6) {
+  const ex = EX[id], maison = db.profil.materiel === 'maison', exclus = new Set(Object.keys(db.remplacements || {}));
+  if (!ex) return [];
+  const ch = (a, b) => a.filter(m => b.includes(m)).length;
+  return LIB.filter(e => e.id !== id && !exclus.has(e.id) && !(maison && SUB_MAISON[e.id]) && e.p.length)
+    .map(e => ({ e, sc: ch(e.p, ex.p) * 3 + (e.p[0] === ex.p[0] ? 2 : 0) + ch(e.s, ex.s) + ch(e.p, ex.s) * .5 + (e.poly === ex.poly ? 1 : 0) }))
+    .filter(x => x.sc >= 4).sort((a, b) => b.sc - a.sc).slice(0, n).map(x => x.e);
+}
+function listeAlternatives(id, iSeance) {
+  const alts = alternatives(id), remp = (db.remplacements || {})[id];
+  if (!alts.length) return '<p class="small mute">Pas d\'alternative proche dans la bibliothèque.</p>';
+  return `${remp && EX[remp] ? `<div class="sug" style="margin:0 0 10px"><span>🔁</span><span class="sp">Dans ton programme, cet exercice est remplacé par <b>${esc(EX[remp].nom)}</b>.</span><button class="pill" data-a="rempAnnuler" data-v="${id}">Annuler</button></div>` : ''}
+  <div class="list">${alts.map(e => `<div><div class="row" style="align-items:flex-start"><button class="sp exo-lien" data-a="fiche" data-v="${e.id}"><b>${esc(e.nom)}</b><span class="small mute" style="display:block">${[...e.p, ...e.s].map(m => MUSCLES[m].replace(' (grand dorsal)', '')).join(', ')}${(db.videos || {})[e.id] ? ' · ▶︎ démo' : ''}</span></button></div>
+  <div class="row" style="gap:8px;margin-top:6px">${iSeance != null ? `<button class="pill on" style="font-size:13px" data-a="altSeance" data-v="${e.id}" data-i="${iSeance}">Aujourd'hui</button>` : ''}<button class="pill" style="font-size:13px" data-a="altToujours" data-v="${e.id}" data-o="${id}">${remp === e.id ? '✓ Dans mon programme' : 'Toujours à la place'}</button></div></div>`).join('')}</div>`;
+}
+function modalAlternatives(i) {
+  const id = db.encours.ex[i].id, ex = EX[id];
+  modal(`<div class="row"><div class="sp"><div class="kicker">ALTERNATIVES</div><div class="big">Remplacer ${esc(ex.nom)}</div></div><button class="pill" data-a="fermerModal">Fermer</button></div>
+  <p class="small mute">« Aujourd'hui » change seulement cette séance. « Toujours à la place » le remplace aussi dans ton programme pour les prochaines séances.</p>
+  ${listeAlternatives(id, i)}`);
+}
 function ficheExo(id) {
   const ex = EX[id]; if (!ex) return;
   const v = (db.videos || {})[id], c = {};
@@ -1390,7 +1416,8 @@ function ficheExo(id) {
   ${tech ? `<h2>TECHNIQUE</h2><ol style="margin:0;padding-left:20px">${tech[1].map(t => `<li style="margin:6px 0">${t}</li>`).join('')}</ol>` : ''}
   <h2>MUSCLES</h2><div class="row" style="align-items:center;gap:12px"><div class="bodies" style="width:150px;flex:none">${corpsSVG(true, c, '', false)}${corpsSVG(false, c, '', false)}</div>
   <div class="small"><div><span style="color:#c98bff">●</span> Principaux : ${ex.p.map(m => MUSCLES[m]).join(', ') || '—'}</div>${ex.s.length ? `<div style="margin-top:4px"><span style="color:#6d3fc4">●</span> Secondaires : ${ex.s.map(m => MUSCLES[m]).join(', ')}</div>` : ''}
-  <div class="mute" style="margin-top:8px">${ex.min}–${ex.max} reps · repos ${Math.floor(ex.repos / 60)} min${ex.repos % 60 ? ' ' + ex.repos % 60 : ''}</div></div></div>`);
+  <div class="mute" style="margin-top:8px">${ex.min}–${ex.max} reps · repos ${Math.floor(ex.repos / 60)} min${ex.repos % 60 ? ' ' + ex.repos % 60 : ''}</div></div></div>
+  <h2>ALTERNATIVES 👎 TU N'AIMES PAS CET EXERCICE ?</h2>${listeAlternatives(id, db.encours ? (i => i < 0 ? null : i)(db.encours.ex.findIndex(e => e.id === id)) : null)}`);
 }
 
 // ---------- Coach IA ----------
@@ -1507,7 +1534,8 @@ function vueReglages() {
   <h2>AMBIANCE</h2><div class="card"><button class="row" style="width:100%;text-align:left" data-a="fond"><span class="apercuFond" style="background:${(SCENES[db.ui.fond].ciel) || 'linear-gradient(135deg,#2a2440,#15121f)'}"></span><span class="sp"><b>Fond d'écran</b><span class="small mute" style="display:block">${SCENES[db.ui.fond].nom}</span></span><span class="mute">›</span></button></div>
   <h2>PROGRAMME</h2><div class="card"><div class="seg"><button data-a="prog" data-v="3" class="${r.n === 3 ? 'on' : ''}">3 séances</button><button data-a="prog" data-v="4" class="${r.n === 4 ? 'on' : ''}">4 séances</button></div>
   <p class="small mute" style="margin-top:0">${r.n === 3 ? 'Full body 3×/semaine : chaque muscle est travaillé 3 fois. Idéal pour progresser vite avec un emploi du temps chargé.' : 'Haut / Bas 4×/semaine : plus de volume par séance, chaque muscle est travaillé 2 fois par semaine.'}</p>
-  ${PROGS[r.n].map(planSeance).map(p => `<details><summary>${p.nom}</summary><div class="list small">${p.ex.map(([id, n]) => `<div class="row"><span class="sp">${EX[id].nom}</span><span class="mute">${n} × ${EX[id].min}–${EX[id].max}</span></div>`).join('')}</div></details>`).join('')}</div>
+  ${PROGS[r.n].map(planSeance).map(p => `<details><summary>${p.nom}</summary><div class="list small">${p.ex.map(([id, n]) => `<div class="row"><button class="sp exo-lien" data-a="fiche" data-v="${id}">${esc(EX[id].nom)} <span class="mute">⇄</span></button><span class="mute">${n} × ${EX[id].min}–${EX[id].max}</span></div>`).join('')}</div></details>`).join('')}</div>
+  ${Object.keys(db.remplacements || {}).length ? `<h2>EXERCICES REMPLACÉS</h2><div class="card list">${Object.entries(db.remplacements).filter(([a, b]) => EX[a] && EX[b]).map(([a, b]) => `<div class="row"><span class="sp"><s class="mute">${esc(EX[a].nom)}</s> → <b>${esc(EX[b].nom)}</b></span><button class="pill" style="font-size:13px" data-a="rempAnnuler" data-v="${a}">Rétablir</button></div>`).join('')}</div>` : ''}
   <h2>JOURS ET HORAIRE</h2><div class="card"><div class="row" style="justify-content:space-between">${[1, 2, 3, 4, 5, 6, 0].map((j, k) => `<button class="pill ${r.jours.includes(j) ? 'on' : ''}" style="width:40px;padding:0;height:40px" data-a="jour" data-v="${j}">${'LMMJVSD'[k]}</button>`).join('')}</div>
   ${r.jours.length !== r.n ? `<p class="small" style="color:var(--yel)">⚠️ ${r.jours.length} jour(s) choisi(s) pour ${r.n} séances</p>` : ''}
   <div class="row" style="margin-top:12px"><label class="sp" for="heure">Heure</label><input type="time" id="heure" value="${r.heure}" data-a="heure" style="width:130px"></div>
@@ -1715,6 +1743,20 @@ document.addEventListener('click', async ev => {
     case 'fond': modalFond(); break;
     case 'majWidgets': majWidgets(); break;
     case 'fiche': ficheExo(v); break;
+    case 'altExo': modalAlternatives(i); break;
+    case 'altSeance': {
+      const e = db.encours.ex[i], faites = e.sets.filter(x => x.f).length, sug = suggestion(EX[v]);
+      const remplacer = () => { db.encours.ex[i] = { id: v, sets: e.sets.map(() => ({ p: sug.p, r: sug.r, f: false })) }; save(); fermerModal(); render(); toast(`Remplacé par ${EX[v].nom} pour aujourd'hui`); };
+      if (faites) modalConfirm(`${faites} série(s) déjà validée(s) sur ${EX[e.id].nom} seront retirées. Continuer ?`, 'Remplacer', remplacer); else remplacer();
+      break;
+    }
+    case 'altToujours': {
+      const o = t.dataset.o; db.remplacements = Object.assign(db.remplacements || {}, { [o]: v });
+      // la séance en cours suit aussi le choix, si l'exercice n'est pas commencé
+      if (db.encours) { const k = db.encours.ex.findIndex(e => e.id === o); if (k >= 0 && !db.encours.ex[k].sets.some(x => x.f)) { const sug = suggestion(EX[v]); db.encours.ex[k] = { id: v, sets: db.encours.ex[k].sets.map(() => ({ p: sug.p, r: sug.r, f: false })) }; } }
+      save(); fermerModal(); render(); toast(`${EX[o].nom} → ${EX[v].nom} dans ton programme ✅`); break;
+    }
+    case 'rempAnnuler': delete (db.remplacements || {})[v]; save(); fermerModal(); render(); toast(`${EX[v].nom} revient dans ton programme`); break;
     case 'videoColler': {
       const vid = idVideo($('#lienYT').value);
       if (!vid) { toast('Lien YouTube non reconnu'); break; }
