@@ -233,6 +233,32 @@ input[type=checkbox]{accent-color:#34c759!important}
 .ask input{border-radius:999px;padding:12px 16px}
 .send{flex:none;width:48px;height:48px;border-radius:50%;background:var(--grad);display:grid;place-items:center;border:1px solid rgba(255,255,255,.7)}.send svg{width:20px;height:20px;fill:var(--on)}
 .send:disabled,.ask input:disabled{opacity:.5}
+/* Écran de veille */
+#veille{position:fixed;inset:0;z-index:45;display:flex;flex-direction:column;align-items:center;opacity:0;transition:opacity .45s ease,transform .45s ease;color:#fff;overflow:hidden;cursor:pointer;-webkit-user-select:none;user-select:none}
+#veille.on{opacity:1}
+#veille[hidden]{display:none}
+#veille img,#veille video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#veille .v-voile{position:absolute;inset:0;background:linear-gradient(rgba(0,0,0,.28),rgba(0,0,0,0) 35%,rgba(0,0,0,0) 60%,rgba(0,0,0,.45))}
+#veille:not(.perso) .v-voile{background:linear-gradient(rgba(0,0,0,.15),rgba(0,0,0,0) 40%,rgba(0,0,0,.3))}
+.v-contenu{position:relative;margin-top:calc(var(--st) + 9vh);display:flex;flex-direction:column;align-items:center;width:100%;padding:0 22px}
+.v-date{font-size:19px;font-weight:600;text-transform:capitalize;text-shadow:0 1px 12px rgba(0,0,0,.35);opacity:.95}
+.v-heure{font-size:clamp(84px,27vw,132px);font-weight:200;letter-spacing:-.04em;line-height:1;margin-top:2px;font-variant-numeric:tabular-nums;text-shadow:0 2px 30px rgba(0,0,0,.3)}
+.v-infos{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin-top:28px;max-width:440px}
+.v-chip{display:flex;flex-direction:column;align-items:center;gap:1px;padding:10px 16px;border-radius:22px;background:linear-gradient(160deg,rgba(255,255,255,.24),rgba(255,255,255,.08));-webkit-backdrop-filter:blur(22px) saturate(180%);backdrop-filter:blur(22px) saturate(180%);border:1px solid rgba(255,255,255,.25);box-shadow:inset 0 1px 0 rgba(255,255,255,.4);text-align:center;max-width:100%}
+.v-chip b{font-size:15px}.v-chip span{font-size:11.5px;opacity:.8}
+.v-repos b{font-size:30px;font-weight:300;font-variant-numeric:tabular-nums}
+.v-musique{flex-direction:row;gap:10px;text-align:left}.v-musique img{position:static;width:34px;height:34px;border-radius:8px}.v-musique>span{display:flex;flex-direction:column;overflow:hidden}.v-musique b,.v-musique>span>span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:200px}
+.v-bas{position:absolute;bottom:calc(var(--sb) + 22px);left:0;right:0;display:flex;flex-direction:column;align-items:center;gap:10px;font-size:13px;opacity:.85;text-shadow:0 1px 8px rgba(0,0,0,.4);animation:vRespire 2.6s ease-in-out infinite}
+.v-barre{width:134px;height:5px;border-radius:3px;background:rgba(255,255,255,.85)}
+@keyframes vRespire{0%,100%{transform:translateY(0);opacity:.85}50%{transform:translateY(-6px);opacity:.55}}
+@media(prefers-reduced-motion:reduce){.v-bas{animation:none}}
+body.en-veille #app,body.en-veille #bottom{visibility:hidden}
+html[data-theme=light] #veille:not(.perso){color:#14161b}
+html[data-theme=light] #veille:not(.perso) .v-voile{background:none}
+html[data-theme=light] #veille:not(.perso) .v-heure,html[data-theme=light] #veille:not(.perso) .v-date,html[data-theme=light] #veille:not(.perso) .v-bas{text-shadow:none}
+html[data-theme=light] #veille:not(.perso) .v-chip{background:linear-gradient(160deg,rgba(255,255,255,.8),rgba(255,255,255,.5));border-color:#fff;box-shadow:0 8px 24px -12px rgba(30,40,60,.35)}
+html[data-theme=light] #veille:not(.perso) .v-barre{background:rgba(20,22,27,.75)}
+
 /* ===== Thème clair (verre liquide clair) ===== */
 html[data-theme=light]{--ink:#14161b;--mute:rgba(20,22,27,.56);--line:rgba(0,0,0,.08);--card2:rgba(255,255,255,.55);--accs:rgba(0,0,0,.06);--on:#ffffff;
   --grad:linear-gradient(180deg,#22252d,#0f1115);--glass:linear-gradient(160deg,rgba(255,255,255,.78),rgba(255,255,255,.46));--gb:1px solid rgba(255,255,255,.85);
@@ -284,6 +310,7 @@ html[data-theme=light] body::before{content:"";position:fixed;left:0;right:0;top
 <body>
 <div id="bg" aria-hidden="true"><img id="bgImg" alt="" hidden><video id="bgVid" muted loop playsinline autoplay hidden></video><i class="lune"></i><i class="bk b1"></i><i class="bk b2"></i><i class="bk b3"></i><canvas id="aurora" hidden></canvas><canvas id="glass"></canvas><canvas id="rain"></canvas><i class="voile"></i></div>
 <div id="splash" aria-hidden="true"><div class="sp-logo"></div><div class="sp-nom"></div><div class="sp-sous">Ton coach personnel</div></div>
+<div id="veille" hidden aria-label="Écran de veille"><img id="veilleImg" alt="" hidden><video id="veilleVid" muted loop playsinline autoplay hidden></video><div class="v-voile"></div><div class="v-contenu"><div id="vDate" class="v-date"></div><div id="vHeure" class="v-heure"></div><div id="vInfos" class="v-infos"></div></div><div class="v-bas"><span class="v-barre"></span>Touche ou glisse vers le haut pour entrer</div></div>
 <div id="app"></div>
 <div id="bottom">
   <div id="rest"><div class="in"><div class="sp"><b class="timer" id="restTxt"></b><div id="restTip"></div></div><button class="pill" data-a="rest30">+30 s</button><button class="pill" data-a="restSkip">Passer</button></div></div>
@@ -292,6 +319,6 @@ html[data-theme=light] body::before{content:"";position:fixed;left:0;right:0;top
 </div>
 <div id="toast"></div>
 <div id="modal"></div>
-<script src="app.js?v=25"></script>
+<script src="app.js?v=26"></script>
 </body>
 </html>

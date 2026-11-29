@@ -1,6 +1,6 @@
 'use strict';
 {
-const VERSION = '25 (charges auto)';
+const VERSION = '26 (écran de veille)';
 // ============================================================
 //  Données de base : muscles, exercices, programmes
 // ============================================================
@@ -218,6 +218,7 @@ function load() {
   d.profil = Object.assign({ prenom: '', objectif: 'muscle', niveau: 'intermediaire', materiel: 'salle', lieu: null, equipMaison: ['halteres', 'poulie_haute', 'barre', 'banc'], priorites: [], zones: [], poidsCible: null, ok: false }, d.profil || {});
   if (!d.profil.lieu) d.profil.lieu = d.profil.materiel === 'maison' ? 'maison' : 'salle';
   d.ui = Object.assign({ fond: 'pluie', intensite: 1, sombre: 0.35, pluieSur: false, theme: 'auto' }, d.ui || {});
+  d.veille = Object.assign({ on: true, delai: 60, ouverture: true, fond: 'app', infos: true }, d.veille || {});
   if (d.ui.pluie === false && !d.ui.migre) { d.ui.fond = 'calme'; } d.ui.migre = 1;
   d.sante = d.sante || {};
   d.chat = d.chat || { msgs: [], contexte: null };
@@ -1900,6 +1901,17 @@ function vueReglages() {
   <h2>MON PROFIL</h2><div class="card"><div class="row"><div class="sp"><div class="b">${esc(pf.prenom || 'Sans prénom')}</div><div class="small mute">${OBJECTIFS[pf.objectif][2]} ${OBJECTIFS[pf.objectif][0]} · ${NIVEAUX[pf.niveau][0]} · ${pf.lieu === 'maison' ? 'Maison' : 'Salle'}</div>
   <div class="small mute">Maison : ${pf.equipMaison.map(e => EQUIP[e].toLowerCase()).join(', ') || 'poids du corps'}</div>
   ${pf.priorites.length ? `<div class="small mute">Priorités : ${pf.priorites.map(m => MUSCLES[m].replace(' (grand dorsal)', '')).join(', ')}</div>` : ''}${pf.zones.length ? `<div class="small mute">Zones sensibles : ${pf.zones.map(z => ZONES[z][0]).join(', ')}</div>` : ''}</div><button class="pill" data-a="profil">Modifier</button></div></div>
+  <h2>ÉCRAN DE VEILLE</h2><div class="card">
+  <label class="row"><span class="sp">Écran de veille <span class="small mute" style="display:block">Horloge épurée sur ton fond d'écran quand tu n'utilises pas l'app</span></span><input type="checkbox" data-a="veilleOn" ${db.veille.on ? 'checked' : ''} style="width:24px;height:24px"></label>
+  ${db.veille.on ? `<div class="small mute" style="margin:14px 0 8px">S'affiche après</div>
+  <div class="seg">${[[30, '30 s'], [60, '1 min'], [120, '2 min'], [300, '5 min'], [0, 'Jamais']].map(([v, n]) => `<button data-a="veilleDelai" data-v="${v}" class="${db.veille.delai === v ? 'on' : ''}">${n}</button>`).join('')}</div>
+  <label class="row"><span class="sp">Aussi à l'ouverture de l'app</span><input type="checkbox" data-a="veilleOuv" ${db.veille.ouverture ? 'checked' : ''} style="width:24px;height:24px"></label>
+  <label class="row" style="margin-top:12px"><span class="sp">Afficher la séance, la semaine et la musique</span><input type="checkbox" data-a="veilleInfos" ${db.veille.infos ? 'checked' : ''} style="width:24px;height:24px"></label>
+  <div class="small mute" style="margin:14px 0 8px">Fond d'écran</div>
+  <div class="seg">${[['app', 'Fond de l\'app'], ['perso', 'Ma photo / vidéo']].map(([v, n]) => `<button data-a="veilleFond" data-v="${v}" class="${db.veille.fond === v ? 'on' : ''}">${n}</button>`).join('')}</div>
+  ${db.veille.fond === 'perso' ? `<button class="btn sec" data-a="veilleChoisir">🖼️ ${db.veille.media ? 'Changer de photo ou vidéo' : 'Choisir une photo ou une vidéo'}</button>` : ''}
+  <input type="file" id="veilleFichier" accept="image/*,video/*" hidden data-a="veilleFichier">
+  <button class="btn" style="margin-top:10px" data-a="veilleApercu">Voir l'écran de veille</button>` : ''}</div>
   <h2>AMBIANCE</h2><div class="card"><div class="small mute" style="margin-bottom:8px">Apparence</div>
   <div class="seg">${[['auto', 'Automatique'], ['clair', 'Clair'], ['sombre', 'Sombre']].map(([v, n]) => `<button data-a="theme" data-v="${v}" class="${(db.ui.theme || 'auto') === v ? 'on' : ''}">${n}</button>`).join('')}</div><button class="row" style="width:100%;text-align:left" data-a="fond"><span class="apercuFond" style="background:${(SCENES[db.ui.fond].ciel) || 'linear-gradient(135deg,#2a2d35,#15171c)'}"></span><span class="sp"><b>Fond d'écran</b><span class="small mute" style="display:block">${SCENES[db.ui.fond].nom}</span></span><span class="mute">›</span></button></div>
   <h2>PROGRAMME</h2><div class="card"><div class="seg">${[[3, 'Full body ×3'], [4, 'Haut/Bas ×4'], [5, 'Binômes ×5']].map(([n, l]) => `<button data-a="prog" data-v="${n}" class="${r.n === n ? 'on' : ''}">${l}</button>`).join('')}</div>
@@ -2113,6 +2125,10 @@ document.addEventListener('click', async ev => {
     }
     case 'profil': state.etape = 0; modalProfil(); break;
     case 'fond': modalFond(); break;
+    case 'veilleDelai': db.veille.delai = +v; save(); render(); break;
+    case 'veilleFond': db.veille.fond = v; save(); render(); if (v === 'perso' && !db.veille.media) $('#veilleFichier').click(); break;
+    case 'veilleChoisir': $('#veilleFichier').click(); break;
+    case 'veilleApercu': Veille.montrer(); break;
     case 'lieu': db.profil.lieu = v; save(); render(); toast(v === 'maison' ? 'Séance adaptée à ton matériel de la maison 🏠' : 'Séance en salle 🏢'); break;
     case 'theme': db.ui.theme = v; save(); appliquerTheme(true); break;
     case 'majWidgets': majWidgets(); break;
@@ -2271,6 +2287,15 @@ document.addEventListener('change', ev => {
   else if (a === 'iaSerie') { db.ia.serie = t.checked; save(); }
   else if (a === 'fondEco') { db.ui.eco = t.checked; save(); }
   else if (a === 'pluieSur') { db.ui.pluieSur = t.checked; save(); Fond.appliquer(); modalFond(); }
+  else if (a === 'veilleOn') { db.veille.on = t.checked; save(); render(); }
+  else if (a === 'veilleOuv') { db.veille.ouverture = t.checked; save(); }
+  else if (a === 'veilleInfos') { db.veille.infos = t.checked; save(); }
+  else if (a === 'veilleFichier' && t.files[0]) {
+    const f = t.files[0];
+    if (f.size > 150e6) { toast('Fichier trop lourd (max 150 Mo)'); return; }
+    Media.set('veille', f).then(() => { if (Veille.url) { URL.revokeObjectURL(Veille.url); Veille.url = null; } db.veille.media = 1; db.veille.fond = 'perso'; save(); render(); toast('Fond de l\'écran de veille enregistré'); Veille.montrer(); })
+      .catch(() => toast("Impossible d'enregistrer ce fichier"));
+  }
   else if (a === 'fondFichier' && t.files[0]) {
     const f = t.files[0], type = f.type.startsWith('video') ? 'video' : 'image';
     if (f.size > 150e6) { toast('Fichier trop lourd (max 150 Mo)'); return; }
@@ -2734,6 +2759,78 @@ function modalFond() {
 }
 
 // ============================================================
+//  Écran de veille (horloge épurée sur fond perso)
+// ============================================================
+const Veille = {
+  visible: false, dernier: Date.now(), url: null,
+  init() {
+    ['pointerdown', 'keydown', 'touchstart', 'scroll', 'wheel'].forEach(e => addEventListener(e, () => { if (!this.visible) this.dernier = Date.now(); }, { passive: true, capture: true }));
+    const el = $('#veille');
+    let y0 = null, dy = 0;
+    el.addEventListener('touchstart', e => { y0 = e.touches[0].clientY; dy = 0; el.style.transition = 'none'; }, { passive: true });
+    el.addEventListener('touchmove', e => { if (y0 == null) return; dy = Math.min(0, e.touches[0].clientY - y0); el.style.transform = `translateY(${dy}px)`; el.style.opacity = String(1 + dy / 600); }, { passive: true });
+    el.addEventListener('touchend', () => { el.style.transition = ''; if (dy < -70 || Math.abs(dy) < 6) this.cacher(); else { el.style.transform = ''; el.style.opacity = ''; } y0 = null; });
+    el.addEventListener('click', () => this.cacher());
+    setInterval(() => this.tic(), 1000);
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && db.veille.on && db.veille.ouverture && Date.now() - this.dernier > 5 * 60000) this.montrer(); });
+    if (db.veille.on && db.veille.ouverture) this.montrer(true);
+  },
+  async fond() {
+    const img = $('#veilleImg'), vid = $('#veilleVid'), V = db.veille;
+    img.hidden = vid.hidden = true;
+    if (V.fond !== 'perso') return;
+    try {
+      const f = await Media.get('veille'); if (!f) return;
+      if (!this.url) this.url = URL.createObjectURL(f);
+      if ((f.type || '').startsWith('video')) { vid.hidden = false; if (vid.src !== this.url) vid.src = this.url; vid.play().catch(() => { }); }
+      else { img.hidden = false; img.src = this.url; }
+    } catch (e) { }
+  },
+  montrer(lancement) {
+    if (this.visible) return;
+    this.visible = true;
+    const el = $('#veille');
+    el.style.transform = ''; el.style.opacity = '';
+    el.classList.toggle('perso', db.veille.fond === 'perso');
+    el.hidden = false; document.body.classList.add('en-veille');
+    this.fond(); this.tic();
+    requestAnimationFrame(() => el.classList.add('on'));
+    if (!lancement) fermerModal && document.activeElement && document.activeElement.blur();
+  },
+  cacher() {
+    if (!this.visible) return;
+    const el = $('#veille');
+    el.classList.remove('on'); el.style.transform = 'translateY(-40px)'; el.style.opacity = '0';
+    document.body.classList.remove('en-veille');
+    setTimeout(() => { el.hidden = true; el.style.transform = ''; el.style.opacity = ''; const v = $('#veilleVid'); v.pause(); }, 450);
+    this.visible = false; this.dernier = Date.now();
+  },
+  tic() {
+    const V = db.veille;
+    if (!this.visible) {
+      if (V.on && V.delai && Date.now() - this.dernier > V.delai * 1000 && !$('#splash') && document.visibilityState === 'visible') this.montrer();
+      return;
+    }
+    const d = new Date();
+    $('#vHeure').textContent = d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+    $('#vDate').textContent = fmtDate(d, { weekday: 'long', day: 'numeric', month: 'long' });
+    let infos = '';
+    if (state.finRepos && db.encours) {
+      const r = Math.max(0, Math.ceil((state.finRepos - Date.now()) / 1000));
+      infos += `<div class="v-chip v-repos"><b>${r ? `${Math.floor(r / 60)}:${String(r % 60).padStart(2, '0')}` : 'C\'est reparti !'}</b><span>${r ? 'repos' : 'série suivante 💪'}</span></div>`;
+    }
+    if (V.infos) {
+      const st = statsWidget(), prog = db.encours ? null : planSeance(prochaine());
+      infos += `<div class="v-chip"><b>${esc(db.encours ? db.encours.nom : prog.nom)}</b><span>${db.encours ? 'séance en cours' : 'prochaine séance' + prochainCreneauTexte().toLowerCase()}</span></div>`;
+      infos += `<div class="v-chip"><b>${st.sem}/${st.obj}</b><span>séances cette semaine</span></div>`;
+      const pi = SP.connecte() ? infoPiste() : null;
+      if (pi) infos += `<div class="v-chip v-musique">${pi.petite ? `<img src="${esc(pi.petite)}" alt="">` : '🎵'}<span><b>${esc(pi.titre)}</b><span>${esc(pi.artiste)}</span></span></div>`;
+    }
+    const box = $('#vInfos'); if (box.dataset.h !== infos) { box.innerHTML = infos; box.dataset.h = infos; }
+  },
+};
+
+// ============================================================
 //  Démarrage
 // ============================================================
 appliquerTheme();
@@ -2744,6 +2841,7 @@ render();
   if (sp) { sp.querySelector('.sp-logo').innerHTML = LOGO(96); sp.querySelector('.sp-nom').innerHTML = WORDMARK(26); setTimeout(() => sp.classList.add('fin'), matchMedia('(prefers-reduced-motion: reduce)').matches ? 150 : 1100); setTimeout(() => sp.remove(), 1700); }
 }
 Fond.init();
+Veille.init();
 if (!db.profil.ok) { state.etape = 0; setTimeout(modalProfil, 300); }
 SP.callback();
 if (SP.connecte()) SP.maj();
