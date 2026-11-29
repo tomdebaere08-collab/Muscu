@@ -6,9 +6,9 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Muscu">
+<meta name="apple-mobile-web-app-title" content="TMSC">
 <meta name="theme-color" content="#09080d">
-<title>Muscu</title>
+<title>TMSC</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-192.png">
@@ -153,7 +153,7 @@ input[type=range]{width:100%;accent-color:#a855f7;margin:6px 0}
 #splash.fin{opacity:0;transform:scale(1.04);pointer-events:none}
 #splash .sp-logo{animation:spIn .9s cubic-bezier(.2,.8,.2,1) both}
 #splash .sp-logo svg{filter:drop-shadow(0 12px 40px rgba(168,85,247,.6))}
-#splash .sp-nom{font-weight:800;letter-spacing:.32em;font-size:20px;margin-top:8px;animation:spUp .8s .25s both}
+#splash .sp-nom{margin-top:18px;line-height:0;animation:spUp .8s .25s both}
 #splash .sp-sous{color:var(--mute);font-size:13px;animation:spUp .8s .4s both}
 @keyframes spIn{from{opacity:0;transform:scale(.6) rotate(-12deg)}to{opacity:1;transform:none}}
 @keyframes spUp{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
@@ -161,7 +161,7 @@ input[type=range]{width:100%;accent-color:#a855f7;margin:6px 0}
 /* Accueil */
 .acc{display:flex;flex-direction:column;gap:14px;padding-top:6px}
 .acc-top{display:flex;align-items:center;gap:10px}
-.marque{font-weight:800;letter-spacing:.24em;font-size:15px}
+.acc-top .wordmark{display:block;margin-left:2px}.logo{display:block;flex:none}
 .avatar{width:40px;height:40px;border-radius:50%;background:var(--grad);color:#fff;font-weight:800;font-size:17px;box-shadow:0 4px 18px -4px rgba(168,85,247,.7)}
 .acc-salut h1{font-size:36px}
 .acc-hero{background:linear-gradient(150deg,rgba(124,58,237,.55),rgba(40,22,72,.55) 60%,rgba(20,16,32,.6));border-color:rgba(216,180,254,.22);padding:20px;margin:0}
@@ -232,7 +232,7 @@ input[type=range]{width:100%;accent-color:#a855f7;margin:6px 0}
 </head>
 <body>
 <div id="bg" aria-hidden="true"><img id="bgImg" alt="" hidden><video id="bgVid" muted loop playsinline autoplay hidden></video><i class="lune"></i><i class="bk b1"></i><i class="bk b2"></i><i class="bk b3"></i><canvas id="aurora" hidden></canvas><canvas id="glass"></canvas><canvas id="rain"></canvas><i class="voile"></i></div>
-<div id="splash" aria-hidden="true"><div class="sp-logo"></div><div class="sp-nom">MUSCU</div><div class="sp-sous">Ton coach personnel</div></div>
+<div id="splash" aria-hidden="true"><div class="sp-logo"></div><div class="sp-nom"></div><div class="sp-sous">Ton coach personnel</div></div>
 <div id="app"></div>
 <div id="bottom">
   <div id="rest"><div class="in"><div class="sp"><b class="timer" id="restTxt"></b><div id="restTip"></div></div><button class="pill" data-a="rest30">+30 s</button><button class="pill" data-a="restSkip">Passer</button></div></div>
@@ -241,6 +241,6 @@ input[type=range]{width:100%;accent-color:#a855f7;margin:6px 0}
 </div>
 <div id="toast"></div>
 <div id="modal"></div>
-<script src="app.js?v=16"></script>
+<script src="app.js?v=17"></script>
 </body>
 </html>

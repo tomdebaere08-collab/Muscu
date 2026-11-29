@@ -1,7 +1,7 @@
 {
-  "name": "Muscu",
-  "short_name": "Muscu",
-  "description": "Suivi de musculation personnel avec coach et Spotify",
+  "name": "TMSC",
+  "short_name": "TMSC",
+  "description": "TMSC, ton coach de musculation personnel",
   "lang": "fr",
   "start_url": "./",
   "scope": "./",

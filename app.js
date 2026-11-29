@@ -1,6 +1,6 @@
 'use strict';
 {
-const VERSION = '16 (accueil)';
+const VERSION = '17 (TMSC)';
 // ============================================================
 //  Données de base : muscles, exercices, programmes
 // ============================================================
@@ -578,7 +578,7 @@ function genererICS() {
     return ['BEGIN:VEVENT', `UID:muscu-${d.getTime()}@muscu`, `DTSTAMP:${stamp}`, `DTSTART:${loc(d)}`, `DTEND:${loc(f)}`,
       `SUMMARY:🏋️ ${nom}`, `DESCRIPTION:${exos}`, 'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:Séance de muscu', 'TRIGGER:-PT30M', 'END:VALARM', 'END:VEVENT'].join('\r\n');
   });
-  return { n: dates.length, txt: ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Muscu//FR', 'CALSCALE:GREGORIAN', 'X-WR-CALNAME:Muscu', ...ev, 'END:VCALENDAR'].join('\r\n') };
+  return { n: dates.length, txt: ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//TMSC//FR', 'CALSCALE:GREGORIAN', 'X-WR-CALNAME:TMSC', ...ev, 'END:VCALENDAR'].join('\r\n') };
 }
 
 // ============================================================
@@ -587,7 +587,7 @@ function genererICS() {
 const SDK_URL = 'https://cdn.jsdelivr.net/npm/@anthropic-ai/sdk@1.8.0/+esm';
 let Anthropic = null;
 async function chargerSDK() { if (!Anthropic) Anthropic = (await import(SDK_URL)).default; return Anthropic; }
-const SYSTEME = `Tu es le coach de musculation personnel intégré à l'app « Muscu ». Tu parles français et tu tutoies l'utilisateur, avec un ton direct, bienveillant et motivant.
+const SYSTEME = `Tu es le coach de musculation personnel intégré à l'app « TMSC ». Tu parles français et tu tutoies l'utilisateur, avec un ton direct, bienveillant et motivant.
 Appuie-toi d'abord sur ses données d'entraînement (fournies plus bas) pour donner des conseils concrets et chiffrés : charges en kg, séries × répétitions, temps de repos, jours de repos.
 Adapte chaque conseil à son profil (objectif, niveau, matériel, muscles prioritaires, zones sensibles) : c'est un coaching personnel, pas générique.
 Logique de l'app, à respecter : double progression. On garde une charge jusqu'à réussir le haut de la fourchette de répétitions sur toutes les séries, puis on ajoute l'incrément de l'exercice. Deux séances de suite sous le bas de la fourchette → décharge de 10 %. 10 à 20 séries par muscle et par semaine. Si tu proposes autre chose, explique pourquoi.
@@ -720,9 +720,24 @@ function render() {
   renderMini(); renderRepos();
 }
 
-// ---------- Logo ----------
-const LOGO = (t = 40) => `<svg class="logo" width="${t}" height="${t}" viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="lg${t}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#c98bff"/><stop offset="1" stop-color="#6d28d9"/></linearGradient></defs>
-  <rect width="64" height="64" rx="18" fill="url(#lg${t})"/><g fill="#fff"><rect x="15" y="29" width="34" height="6" rx="3"/><rect x="11" y="20" width="8" height="24" rx="4"/><rect x="45" y="20" width="8" height="24" rx="4"/><rect x="5" y="25" width="5" height="14" rx="2.5"/><rect x="54" y="25" width="5" height="14" rx="2.5"/></g></svg>`;
+// ---------- Identité TMSC ----------
+// Symbole : un « T » dont la barre est une barre de musculation (disques aux extrémités)
+const GLYPHE = `<rect x="16" y="21" width="32" height="5.5" rx="2.75"/><rect x="11.5" y="14" width="6" height="19.5" rx="3"/><rect x="46.5" y="14" width="6" height="19.5" rx="3"/><rect x="6.5" y="17.5" width="4" height="12.5" rx="2"/><rect x="53.5" y="17.5" width="4" height="12.5" rx="2"/><path d="M28 26.5h8v19.5a4 4 0 0 1-4 4 4 4 0 0 1-4-4z"/>`;
+let logoN = 0;
+const LOGO = (t = 40) => { const k = 'lg' + (logoN++); return `<svg class="logo" width="${t}" height="${t}" viewBox="0 0 64 64" role="img" aria-label="TMSC"><defs>
+  <linearGradient id="${k}a" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#b57bff"/><stop offset=".55" stop-color="#7c3aed"/><stop offset="1" stop-color="#4c1d95"/></linearGradient>
+  <radialGradient id="${k}b" cx=".25" cy=".15" r=".8"><stop offset="0" stop-color="#fff" stop-opacity=".35"/><stop offset=".6" stop-color="#fff" stop-opacity="0"/></radialGradient>
+  <filter id="${k}c" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="1.5" stdDeviation="1.2" flood-color="#2e1065" flood-opacity=".55"/></filter></defs>
+  <rect width="64" height="64" rx="16" fill="url(#${k}a)"/><rect width="64" height="64" rx="16" fill="url(#${k}b)"/><rect x=".5" y=".5" width="63" height="63" rx="15.5" fill="none" stroke="#fff" stroke-opacity=".18"/>
+  <g fill="#fff" filter="url(#${k}c)">${GLYPHE}</g></svg>`; };
+// Nom : lettres géométriques dessinées (grille 20 × 24, épaisseur 5)
+const LETTRES = {
+  T: 'M0 0h20v5h-7.5v19h-5V5H0z',
+  M: 'M0 24V0h5.2L10 8.6 14.8 0H20v24h-5V10.4l-5 8.4-5-8.4V24z',
+  S: 'M20 0H4a4 4 0 0 0-4 4v6.5a4 4 0 0 0 4 4h11V19H0v5h16a4 4 0 0 0 4-4v-6.5a4 4 0 0 0-4-4H5V5h15z',
+  C: 'M20 0H4a4 4 0 0 0-4 4v16a4 4 0 0 0 4 4h16v-5H5V5h15z',
+};
+const WORDMARK = (h = 16, coul = '#f4f2f8') => `<svg class="wordmark" height="${h}" viewBox="0 0 98 24" role="img" aria-label="TMSC"><g fill="${coul}">${['T', 'M', 'S', 'C'].map((l, i) => `<path transform="translate(${i * 26} 0)" d="${LETTRES[l]}"/>`).join('')}</g></svg>`;
 
 // ---------- Écran d'accueil ----------
 const CITATIONS = ['La discipline bat la motivation.', 'Une série de plus que la dernière fois.', 'Le progrès, pas la perfection.', 'Tu ne regretteras jamais une séance faite.', 'Petits pas, gros résultats.', 'La régularité construit le physique.', 'Ton seul concurrent, c\'est toi d\'hier.'];
@@ -736,7 +751,7 @@ function vueAccueil() {
   const r = 15, c = 2 * Math.PI * r, f = Math.min(1, st.sem / st.obj);
   const tuile = (a, v, ic, titre, sous, extra = '') => `<button class="tuile2" data-a="${a}" ${v ? `data-v="${v}"` : ''}><span class="ti">${ic}</span><b>${titre}</b><span class="small mute">${sous}</span>${extra}</button>`;
   return `<div class="acc">
-  <header class="acc-top">${LOGO(34)}<span class="marque">MUSCU</span><span class="sp"></span><button class="avatar" data-a="profil" aria-label="Mon profil">${esc(ini)}</button></header>
+  <header class="acc-top">${LOGO(36)}${WORDMARK(15)}<span class="sp"></span><button class="avatar" data-a="profil" aria-label="Mon profil">${esc(ini)}</button></header>
   <div class="acc-salut"><div class="hello" style="margin:0">${fmtDate(Date.now())}</div><h1 style="margin:4px 0 0">${salut}${P.prenom ? ' ' + esc(P.prenom) : ''}</h1></div>
   <section class="card acc-hero">
     <div class="kicker">${enc ? 'SÉANCE EN COURS' : db.reglages.jours.includes(new Date().getDay()) && !finies().some(x => new Date(x.date).toDateString() === new Date().toDateString()) ? 'AUJOURD\'HUI' : 'PROCHAINE SÉANCE' + prochainCreneauTexte()}</div>
@@ -1590,7 +1605,7 @@ function vueReglages() {
   <h2>SPOTIFY</h2><div class="card">${SP.connecte() ? `<p style="margin-top:0">✅ Connecté</p><button class="btn red" data-a="spLogout">Déconnecter Spotify</button>` : `
   <ol class="small">
     <li>Va sur <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener">developer.spotify.com/dashboard</a> et connecte-toi avec ton compte Spotify.</li>
-    <li>« Create app » : nom <b>Muscu</b>, description au choix, coche <b>Web API</b>.</li>
+    <li>« Create app » : nom <b>TMSC</b>, description au choix, coche <b>Web API</b>.</li>
     <li>Dans « Redirect URIs », colle exactement :<br><code>${esc(SP.redirect)}</code> <button class="pill" data-a="copierRedirect" style="min-height:30px;padding:4px 10px">Copier</button></li>
     <li>Enregistre, ouvre « Settings » et copie le <b>Client ID</b> ici :</li>
   </ol>
@@ -1617,21 +1632,21 @@ function vueReglages() {
   <label class="row" style="margin-top:12px"><span class="sp">Mettre à jour après chaque séance <span class="small mute" style="display:block">Scriptable s'ouvre une seconde à la fin de la séance</span></span><input type="checkbox" data-a="widgetAuto" ${(db.widget || {}).auto ? 'checked' : ''} style="width:24px;height:24px;accent-color:#a855f7"></label>
   ${(db.widget || {}).maj ? `<p class="small mute">Dernière mise à jour : ${relatif((db.widget || {}).maj)} à ${fmtHeure(db.widget.maj)}</p>` : ''}</div>
   <h2>APPLE SANTÉ</h2><div class="card"><p class="small mute" style="margin-top:0">Une web app ne peut pas accéder directement à Santé : on passe par l'app <b>Raccourcis</b> d'Apple. Crée ces 2 raccourcis une seule fois :</p>
-  <details><summary>1. « ${RACC_LIRE} » (Santé → Muscu)</summary><ol class="small">
+  <details><summary>1. « ${RACC_LIRE} » (Santé → TMSC)</summary><ol class="small">
   <li>Ouvre <b>Raccourcis</b> › <b>+</b>, renomme-le exactement <code>${RACC_LIRE}</code>.</li>
   <li>Ajoute l'action <b>Rechercher des échantillons de santé</b> : type <b>Poids</b>, trier par <b>Date de début</b>, <b>Plus récent en premier</b>, limite <b>1</b>.</li>
   <li>Ajoute l'action <b>Copier dans le presse-papiers</b>.</li>
-  <li>Dans Muscu : Progrès › <b>Importer depuis Santé</b>, reviens dans l'app et touche <b>Coller le poids de Santé</b>.</li></ol></details>
-  <details><summary>2. « ${RACC_ECRIRE} » (Muscu → Santé)</summary><ol class="small">
+  <li>Dans TMSC : Progrès › <b>Importer depuis Santé</b>, reviens dans l'app et touche <b>Coller le poids de Santé</b>.</li></ol></details>
+  <details><summary>2. « ${RACC_ECRIRE} » (TMSC → Santé)</summary><ol class="small">
   <li>Nouveau raccourci nommé exactement <code>${RACC_ECRIRE}</code>.</li>
   <li>Ajoute <b>Obtenir les nombres de l'entrée</b>, avec « Entrée du raccourci ».</li>
   <li>Ajoute <b>Enregistrer un échantillon de santé</b> : type <b>Poids</b>, valeur = <b>Nombres</b>, unité <b>kg</b>.</li>
-  <li>Active l'option ci-dessous : chaque poids saisi dans Muscu sera ajouté à Santé.</li></ol></details>
+  <li>Active l'option ci-dessous : chaque poids saisi dans TMSC sera ajouté à Santé.</li></ol></details>
   <label class="row" style="margin-top:12px"><span class="sp">Envoyer mes pesées vers Santé</span><input type="checkbox" data-a="santeExport" ${db.sante.export ? 'checked' : ''} style="width:24px;height:24px;accent-color:#a855f7"></label></div>
   <h2>SAUVEGARDE</h2><div class="card"><p class="small mute" style="margin-top:0">Tes données restent sur ton téléphone. Fais une sauvegarde de temps en temps.</p>
   <button class="btn sec" data-a="import">📥 Importer mes séances Basic-Fit / autre app</button>
   <button class="btn sec" data-a="export">Exporter mes données</button><label class="btn sec" style="margin-top:10px">Importer une sauvegarde<input type="file" accept="application/json,.json" data-a="import" hidden></label></div>
-  <p class="small mute" style="text-align:center;margin-top:24px">Muscu · version ${VERSION}</p>
+  <div style="text-align:center;margin-top:28px;opacity:.7">${LOGO(40)}<div style="margin-top:8px">${WORDMARK(12, '#8f8a9c')}</div><p class="small mute" style="margin:6px 0 0">version ${VERSION}</p></div>
   <h2>LE COACH</h2><div class="card small mute">Reste sur une charge jusqu'à faire le haut de la fourchette de reps sur toutes les séries, puis augmente. Deux séances ratées de suite → décharge de 10 %.</div>`;
 }
 
@@ -2372,7 +2387,7 @@ if (db.encours) state.tab = 'seance';
 render();
 { // animation de lancement
   const sp = $('#splash');
-  if (sp) { sp.querySelector('.sp-logo').innerHTML = LOGO(88); setTimeout(() => sp.classList.add('fin'), matchMedia('(prefers-reduced-motion: reduce)').matches ? 150 : 1100); setTimeout(() => sp.remove(), 1700); }
+  if (sp) { sp.querySelector('.sp-logo').innerHTML = LOGO(96); sp.querySelector('.sp-nom').innerHTML = WORDMARK(26); setTimeout(() => sp.classList.add('fin'), matchMedia('(prefers-reduced-motion: reduce)').matches ? 150 : 1100); setTimeout(() => sp.remove(), 1700); }
 }
 Fond.init();
 if (!db.profil.ok) { state.etape = 0; setTimeout(modalProfil, 300); }

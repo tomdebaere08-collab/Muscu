@@ -1,7 +1,7 @@
-// Muscu – widgets pour l'app Scriptable (iPhone)
+// TMSC – widgets pour l'app Scriptable (iPhone)
 // 1. Installe « Scriptable » (gratuit) depuis l'App Store.
 // 2. Crée un script nommé exactement « Muscu Widget » et colle tout ce code.
-// 3. Dans Muscu : Réglages › Widgets › « Mettre à jour les widgets ».
+// 3. Dans TMSC : Réglages › Widgets › « Mettre à jour les widgets ».
 // 4. Ajoute un widget Scriptable sur l'écran d'accueil, choisis le script « Muscu Widget »
 //    et, dans « Parameter », écris : points, serie, semaine ou objectif (vide = automatique).
 
@@ -9,13 +9,13 @@ const VIOLET = new Color("#a855f7"), BLANC = new Color("#f4f2f8"), GRIS = new Co
 const fm = FileManager.local();
 const fichier = fm.joinPath(fm.documentsDirectory(), "muscu.json");
 
-// --- Appel depuis Muscu : on enregistre les données
+// --- Appel depuis TMSC : on enregistre les données
 if (args.queryParameters && args.queryParameters.data) {
   fm.writeString(fichier, args.queryParameters.data);
   if (!config.runsInWidget) {
     const a = new Alert();
-    a.title = "Widgets Muscu à jour ✅";
-    a.message = "Tes widgets afficheront tes dernières séances. Reviens dans Muscu.";
+    a.title = "Widgets TMSC à jour ✅";
+    a.message = "Tes widgets afficheront tes dernières séances. Reviens dans TMSC.";
     a.addAction("OK");
     await a.present();
   }
@@ -84,8 +84,8 @@ async function afficher() {
   w.refreshAfterDate = new Date(Date.now() + 30 * 60 * 1000);
   const famille = config.widgetFamily || "small";
   if (!data) {
-    texte(w, "Muscu", 14, VIOLET); w.addSpacer(6);
-    texte(w, "Ouvre Muscu › Réglages › Widgets pour connecter tes données.", 12, GRIS, false);
+    texte(w, "TMSC", 14, VIOLET); w.addSpacer(6);
+    texte(w, "Ouvre TMSC › Réglages › Widgets pour connecter tes données.", 12, GRIS, false);
     return finir(w, famille);
   }
   const s = stats(data);
@@ -99,7 +99,7 @@ async function afficher() {
     return finir(w, famille);
   }
   if (famille === "accessoryRectangular") {
-    texte(w, "💪 Muscu", 12, BLANC);
+    texte(w, "💪 TMSC", 12, BLANC);
     texte(w, `${s.cetteSemaine}/${s.obj} séances · ${s.serie} sem. d'affilée`, 12, BLANC, false);
     if (s.records) texte(w, `${s.records} nouveau${s.records > 1 ? "x" : ""} record${s.records > 1 ? "s" : ""} 🏆`, 12, BLANC, false);
     return finir(w, famille);
