@@ -1,6 +1,6 @@
 'use strict';
 {
-const VERSION = '26 (écran de veille)';
+const VERSION = '27 (date et heure)';
 // ============================================================
 //  Données de base : muscles, exercices, programmes
 // ============================================================
@@ -943,7 +943,7 @@ function prochainCreneau() {
   const r = db.reglages, [hh, mm] = r.heure.split(':').map(Number), now = new Date();
   for (let i = 0; i < 8; i++) {
     const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i, hh, mm);
-    if (r.jours.includes(d.getDay()) && d > now) return `<div class="badge" style="text-transform:capitalize">${fmtDate(d, { weekday: 'short' })} ${fmtHeure(d)}</div>`;
+    if (r.jours.includes(d.getDay()) && d > now) return `<div class="badge cap">${fmtDate(d, { weekday: 'short' })} ${fmtHeure(d)}</div>`;
   }
   return '';
 }
@@ -2829,6 +2829,21 @@ const Veille = {
     const box = $('#vInfos'); if (box.dataset.h !== infos) { box.innerHTML = infos; box.dataset.h = infos; }
   },
 };
+
+// ============================================================
+//  Actualisation de la date et de l'heure
+// ============================================================
+const cleTemps = () => { const d = new Date(); return [d.toDateString(), d.getHours() < 5 ? 0 : d.getHours() < 18 ? 1 : 2, debutSemaine()].join('|'); };
+let tempsAffiche = cleTemps();
+setInterval(() => {
+  const k = cleTemps();
+  if (k === tempsAffiche) return;
+  // on attend que l'utilisateur ne soit pas en train de saisir ou dans une fenêtre
+  const occupe = document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) || $('#modal').innerHTML;
+  if (occupe || document.visibilityState !== 'visible') return;
+  tempsAffiche = k; render();
+}, 20000);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') tempsAffiche = cleTemps(); });
 
 // ============================================================
 //  Démarrage
