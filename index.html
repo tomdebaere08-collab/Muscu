@@ -148,6 +148,36 @@ a{color:var(--acc)}
 .tv-image::before,.tv-video::before{position:absolute;top:12px;left:12px;font-size:24px}.tv-image::before{content:"🖼️"}.tv-video::before{content:"🎬"}
 .apercuFond{width:44px;height:44px;border-radius:12px;flex:none;border:1px solid rgba(255,255,255,.15)}
 input[type=range]{width:100%;accent-color:#a855f7;margin:6px 0}
+/* Lancement */
+#splash{position:fixed;inset:0;z-index:50;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:radial-gradient(70% 45% at 50% 40%,#2a1a4a,#0b0914 75%);transition:opacity .55s ease,transform .55s ease}
+#splash.fin{opacity:0;transform:scale(1.04);pointer-events:none}
+#splash .sp-logo{animation:spIn .9s cubic-bezier(.2,.8,.2,1) both}
+#splash .sp-logo svg{filter:drop-shadow(0 12px 40px rgba(168,85,247,.6))}
+#splash .sp-nom{font-weight:800;letter-spacing:.32em;font-size:20px;margin-top:8px;animation:spUp .8s .25s both}
+#splash .sp-sous{color:var(--mute);font-size:13px;animation:spUp .8s .4s both}
+@keyframes spIn{from{opacity:0;transform:scale(.6) rotate(-12deg)}to{opacity:1;transform:none}}
+@keyframes spUp{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){#splash *{animation:none!important}}
+/* Accueil */
+.acc{display:flex;flex-direction:column;gap:14px;padding-top:6px}
+.acc-top{display:flex;align-items:center;gap:10px}
+.marque{font-weight:800;letter-spacing:.24em;font-size:15px}
+.avatar{width:40px;height:40px;border-radius:50%;background:var(--grad);color:#fff;font-weight:800;font-size:17px;box-shadow:0 4px 18px -4px rgba(168,85,247,.7)}
+.acc-salut h1{font-size:36px}
+.acc-hero{background:linear-gradient(150deg,rgba(124,58,237,.55),rgba(40,22,72,.55) 60%,rgba(20,16,32,.6));border-color:rgba(216,180,254,.22);padding:20px;margin:0}
+.acc-titre{font-size:30px;font-weight:800;letter-spacing:-.02em;margin:2px 0}
+.acc-conseil{display:flex;gap:10px;align-items:flex-start;font-size:14px;line-height:1.4;background:rgba(255,255,255,.07);border-radius:14px;padding:10px 12px;margin:14px 0}
+.acc-conseil svg{width:20px;height:20px;flex:none;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;margin-top:1px}
+.acc-go{min-height:56px;font-size:17px;background:#fff;color:#2b1257;box-shadow:0 10px 30px -10px rgba(255,255,255,.5)}
+.acc-go svg{fill:#2b1257}
+.acc-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.acc-stats .stat{background:rgba(24,20,40,.46);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);border:1px solid rgba(255,255,255,.08);border-radius:20px;padding:12px 10px;display:flex;flex-direction:column;align-items:center;text-align:center;gap:2px}
+.acc-stats b{font-size:17px}.acc-stats .gros{font-size:30px;line-height:1.1}.acc-stats span{font-size:11.5px;color:var(--mute)}
+.mini-ring{width:34px;height:34px}
+.acc-grille{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.tuile2{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;padding:14px;border-radius:20px;background:rgba(24,20,40,.46);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);border:1px solid rgba(255,255,255,.08);color:inherit;min-height:104px}
+.tuile2 .ti{font-size:22px;margin-bottom:6px}.tuile2 b{font-size:15px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.acc-cit{text-align:center;color:var(--mute);font-style:italic;font-size:14px;margin:4px 0 0}
 .exo-lien{text-align:left;color:inherit;font:inherit;padding:0}.exo-lien.b{font-weight:700}
 .vid-badge{font-size:11px;font-weight:700;color:#d8b4fe;background:var(--accs);border-radius:999px;padding:2px 8px;margin-left:4px;vertical-align:2px}
 .video{position:relative;width:100%;aspect-ratio:16/9;border-radius:16px;overflow:hidden;background:#000}
@@ -202,6 +232,7 @@ input[type=range]{width:100%;accent-color:#a855f7;margin:6px 0}
 </head>
 <body>
 <div id="bg" aria-hidden="true"><img id="bgImg" alt="" hidden><video id="bgVid" muted loop playsinline autoplay hidden></video><i class="lune"></i><i class="bk b1"></i><i class="bk b2"></i><i class="bk b3"></i><canvas id="aurora" hidden></canvas><canvas id="glass"></canvas><canvas id="rain"></canvas><i class="voile"></i></div>
+<div id="splash" aria-hidden="true"><div class="sp-logo"></div><div class="sp-nom">MUSCU</div><div class="sp-sous">Ton coach personnel</div></div>
 <div id="app"></div>
 <div id="bottom">
   <div id="rest"><div class="in"><div class="sp"><b class="timer" id="restTxt"></b><div id="restTip"></div></div><button class="pill" data-a="rest30">+30 s</button><button class="pill" data-a="restSkip">Passer</button></div></div>
@@ -210,6 +241,6 @@ input[type=range]{width:100%;accent-color:#a855f7;margin:6px 0}
 </div>
 <div id="toast"></div>
 <div id="modal"></div>
-<script src="app.js?v=15"></script>
+<script src="app.js?v=16"></script>
 </body>
 </html>

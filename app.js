@@ -1,6 +1,6 @@
 'use strict';
 {
-const VERSION = '15 (alternatives)';
+const VERSION = '16 (accueil)';
 // ============================================================
 //  Données de base : muscles, exercices, programmes
 // ============================================================
@@ -700,9 +700,9 @@ async function collerPoidsSante() {
 // ============================================================
 //  Interface
 // ============================================================
-const state = { tab: 'apercu', corps: 'fatigue', exo: null, finRepos: null, detail: null, spOuvrir: false };
+const state = { tab: 'accueil', corps: 'fatigue', exo: null, finRepos: null, detail: null, spOuvrir: false };
 const TABS = [
-  ['apercu', 'Aperçu', '<path d="M12 3 2 11h3v9h5v-6h4v6h5v-9h3z"/>'],
+  ['accueil', 'Accueil', '<path d="M12 3 2 11h3v9h5v-6h4v6h5v-9h3z"/>'],
   ['corps', 'Corps', '<circle cx="12" cy="4.5" r="2.5"/><path d="M5 8h14v2.5h-4.5V21H12v-6h-0v6H9.5V10.5H5z"/>'],
   ['coach', 'Coach', '<path d="M12 3C6.5 3 2 6.8 2 11.5c0 2.4 1.2 4.6 3.1 6.1L4 21l4.2-2c1.2.4 2.5.6 3.8.6 5.5 0 10-3.8 10-8.5S17.5 3 12 3zm-3.5 9.8a1.3 1.3 0 1 1 0-2.6 1.3 1.3 0 0 1 0 2.6zm3.5 0a1.3 1.3 0 1 1 0-2.6 1.3 1.3 0 0 1 0 2.6zm3.5 0a1.3 1.3 0 1 1 0-2.6 1.3 1.3 0 0 1 0 2.6z"/>'],
   ['musique', 'Musique', '<path d="M9 3v11.6A3.5 3.5 0 1 0 11 18V8h7V3z"/>'],
@@ -715,9 +715,49 @@ function render() {
   if (db.encours && state.tab === 'seance') app.innerHTML = vueSeance();
   else if (state.detail) app.innerHTML = vueDetail();
   else if (state.analyse) app.innerHTML = vueAnalyse();
-  else app.innerHTML = ({ apercu: vueApercu, corps: vueCorps, coach: vueCoach, musique: vueMusique, progres: vueProgres, reglages: vueReglages }[state.tab] || vueApercu)();
-  $('#nav').innerHTML = TABS.map(([id, l, p]) => `<button data-a="tab" data-v="${id}" class="${state.tab === id ? 'on' : ''}"><svg viewBox="0 0 24 24">${p}</svg>${l}</button>`).join('');
+  else app.innerHTML = ({ accueil: vueAccueil, apercu: vueApercu, corps: vueCorps, coach: vueCoach, musique: vueMusique, progres: vueProgres, reglages: vueReglages }[state.tab] || vueApercu)();
+  $('#nav').innerHTML = TABS.map(([id, l, p]) => `<button data-a="tab" data-v="${id}" class="${state.tab === id || (id === 'accueil' && (state.tab === 'apercu' || state.tab === 'seance')) ? 'on' : ''}"><svg viewBox="0 0 24 24">${p}</svg>${l}</button>`).join('');
   renderMini(); renderRepos();
+}
+
+// ---------- Logo ----------
+const LOGO = (t = 40) => `<svg class="logo" width="${t}" height="${t}" viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="lg${t}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#c98bff"/><stop offset="1" stop-color="#6d28d9"/></linearGradient></defs>
+  <rect width="64" height="64" rx="18" fill="url(#lg${t})"/><g fill="#fff"><rect x="15" y="29" width="34" height="6" rx="3"/><rect x="11" y="20" width="8" height="24" rx="4"/><rect x="45" y="20" width="8" height="24" rx="4"/><rect x="5" y="25" width="5" height="14" rx="2.5"/><rect x="54" y="25" width="5" height="14" rx="2.5"/></g></svg>`;
+
+// ---------- Écran d'accueil ----------
+const CITATIONS = ['La discipline bat la motivation.', 'Une série de plus que la dernière fois.', 'Le progrès, pas la perfection.', 'Tu ne regretteras jamais une séance faite.', 'Petits pas, gros résultats.', 'La régularité construit le physique.', 'Ton seul concurrent, c\'est toi d\'hier.'];
+function vueAccueil() {
+  const P = db.profil, enc = db.encours, prog = planSeance(prochaine()), cj = conseilDuJour(), st = statsWidget();
+  const hr = new Date().getHours(), salut = hr < 5 ? 'Bonne nuit' : hr < 18 ? 'Bonjour' : 'Bonsoir';
+  const records30 = donneesWidget().prs.filter(k => k >= cleJ(Date.now() - 30 * DAY)).length;
+  const series = prog.ex.reduce((a, x) => a + x[1], 0), cit = CITATIONS[new Date().getDate() % CITATIONS.length];
+  const ini = (P.prenom || '?').trim().charAt(0).toUpperCase();
+  const pi = SP.connecte() ? infoPiste() : null;
+  const r = 15, c = 2 * Math.PI * r, f = Math.min(1, st.sem / st.obj);
+  const tuile = (a, v, ic, titre, sous, extra = '') => `<button class="tuile2" data-a="${a}" ${v ? `data-v="${v}"` : ''}><span class="ti">${ic}</span><b>${titre}</b><span class="small mute">${sous}</span>${extra}</button>`;
+  return `<div class="acc">
+  <header class="acc-top">${LOGO(34)}<span class="marque">MUSCU</span><span class="sp"></span><button class="avatar" data-a="profil" aria-label="Mon profil">${esc(ini)}</button></header>
+  <div class="acc-salut"><div class="hello" style="margin:0">${fmtDate(Date.now())}</div><h1 style="margin:4px 0 0">${salut}${P.prenom ? ' ' + esc(P.prenom) : ''}</h1></div>
+  <section class="card acc-hero">
+    <div class="kicker">${enc ? 'SÉANCE EN COURS' : db.reglages.jours.includes(new Date().getDay()) && !finies().some(x => new Date(x.date).toDateString() === new Date().toDateString()) ? 'AUJOURD\'HUI' : 'PROCHAINE SÉANCE' + prochainCreneauTexte()}</div>
+    <div class="acc-titre">${esc(enc ? enc.nom : prog.nom)}</div>
+    <div class="small" style="opacity:.8">${enc ? `${nbSeries(enc)} série(s) validée(s)` : `${prog.ex.length} exercices · ${series} séries · ~${db.reglages.duree} min`}</div>
+    <p class="acc-conseil">${icone(cj.ic, '#e9d5ff')}<span><b>${esc(cj.titre)}</b> — ${esc(cj.texte)}</span></p>
+    <button class="btn acc-go" data-a="${enc ? 'reprendre' : 'demarrer'}">${ICO.play}${enc ? 'Reprendre la séance' : 'Commencer la séance'}</button>
+    ${enc ? '' : `<div class="row" style="gap:8px;margin-top:8px"><button class="btn sec" style="min-height:44px;flex:1" data-a="choisirSeance">Autre séance</button><button class="btn sec" style="min-height:44px;flex:1;margin:0" data-a="cible">Séance ciblée</button></div>`}
+  </section>
+  <section class="acc-stats">
+    <div class="stat"><svg viewBox="0 0 36 36" class="mini-ring"><circle cx="18" cy="18" r="${r}" fill="none" stroke="#2f2b3b" stroke-width="4"/><circle cx="18" cy="18" r="${r}" fill="none" stroke="url(#rg2)" stroke-width="4" stroke-linecap="round" stroke-dasharray="${(c * f).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 18 18)"/><defs><linearGradient id="rg2"><stop offset="0" stop-color="#c98bff"/><stop offset="1" stop-color="#7c3aed"/></linearGradient></defs></svg><b>${st.sem}/${st.obj}</b><span>cette semaine</span></div>
+    <div class="stat"><b class="gros">${st.serie}</b><span>semaine${st.serie > 1 ? 's' : ''} d'affilée</span></div>
+    <div class="stat"><b class="gros">${records30}</b><span>record${records30 > 1 ? 's' : ''} en 30 j</span></div>
+  </section>
+  <section class="acc-grille">
+    ${tuile('tab', 'apercu', '📊', 'Mon suivi', 'Semaine, récupération, conseils')}
+    ${tuile('analyse', '', '🧭', 'Mon analyse', 'Situation et plan d\'action')}
+    ${tuile('tab', 'coach', '🤖', 'Coach IA', db.ia.key ? 'Pose ta question' : 'À activer')}
+    ${tuile('tab', 'musique', '🎵', pi ? esc(pi.titre) : 'Musique', pi ? esc(pi.artiste) : (SP.connecte() ? 'Spotify connecté' : 'Connecter Spotify'))}
+  </section>
+  <p class="acc-cit">« ${cit} »</p></div>`;
 }
 
 // ---------- Conseil du jour (personnel) ----------
@@ -757,7 +797,7 @@ function vueApercu() {
   const deb = debutSemaine(), faitesSem = f.filter(s => s.date >= deb).length;
   const hr = new Date().getHours(), salut = hr < 5 ? 'Bonne nuit' : hr < 18 ? 'Bonjour' : 'Bonsoir';
   const cj = conseilDuJour(), prenom = db.profil.prenom ? ' ' + esc(db.profil.prenom) : '';
-  let h = `<div class="hello">${fmtDate(Date.now())}</div><h1>${salut}${prenom}</h1>
+  let h = `<div class="topbar" style="position:static;background:none;padding-bottom:0"><button class="pill" data-a="tab" data-v="accueil">‹ Accueil</button></div><div class="hello">Mon suivi · ${fmtDate(Date.now())}</div><h1>${salut}${prenom}</h1>
   <div class="card tip jour"><div class="ic">${icone(cj.ic, '#e9d5ff')}</div><div class="sp"><div class="kicker">TON CONSEIL DU JOUR · ${OBJECTIFS[db.profil.objectif][0].toUpperCase()}</div><div class="b" style="margin-top:2px">${esc(cj.titre)}</div><div class="small" style="opacity:.85">${esc(cj.texte)}</div>
   ${db.ia.key ? '<div class="row" style="gap:8px;margin-top:10px;flex-wrap:wrap"><button class="pill" data-a="iaPrep">✨ Préparer ma séance</button><button class="pill" data-a="iaBilan">📊 Mon bilan</button></div>' : ''}</div></div>
   <div class="card hero"><div class="row" style="align-items:flex-start"><div class="sp"><div class="kicker">${enc ? 'SÉANCE EN COURS' : 'PROCHAINE SÉANCE'}</div>
@@ -776,6 +816,11 @@ function vueApercu() {
   h += `</div></div><div class="card"><div class="row"><b class="sp">Récupération musculaire</b><button class="badge" data-a="tab" data-v="corps">Détails ›</button></div><div style="margin:12px 0">${corps('fatigue')}</div>${legende()}</div><h2>CONSEILS DU COACH</h2>`;
   h += conseils().map(c => `<div class="card tip"><div class="ic" style="background:${c.col}1f">${icone(c.ic, c.col)}</div><div><div class="b">${esc(c.titre)}</div><div class="mute small">${esc(c.texte)}</div></div></div>`).join('');
   return h;
+}
+function prochainCreneauTexte() {
+  const r = db.reglages, [hh, mm] = r.heure.split(':').map(Number), now = new Date();
+  for (let i = 1; i < 8; i++) { const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i, hh, mm); if (r.jours.includes(d.getDay())) return ' · ' + fmtDate(d, { weekday: 'long' }).toUpperCase() + ' ' + fmtHeure(d); }
+  return '';
 }
 function prochainCreneau() {
   const r = db.reglages, [hh, mm] = r.heure.split(':').map(Number), now = new Date();
@@ -822,7 +867,7 @@ function terminer() {
   const s = db.encours;
   s.ex.forEach(e => e.sets = e.sets.filter(x => x.f));
   s.ex = s.ex.filter(e => e.sets.length);
-  if (!s.ex.length) { modalConfirm('Aucune série validée. Abandonner la séance ?', 'Abandonner', () => { db.encours = null; save(); state.tab = 'apercu'; render(); }); return; }
+  if (!s.ex.length) { modalConfirm('Aucune série validée. Abandonner la séance ?', 'Abandonner', () => { db.encours = null; save(); state.tab = 'accueil'; render(); }); return; }
   s.duree = Date.now() - s.date;
   db.sessions.push(s); db.encours = null; state.finRepos = null; save();
   state.tab = 'apercu'; render(); window.scrollTo(0, 0);
@@ -1691,7 +1736,7 @@ document.addEventListener('click', async ev => {
     case 'supprExo': modalConfirm(`Retirer ${EX[db.encours.ex[i].id].nom} ?`, 'Retirer', () => { db.encours.ex.splice(i, 1); save(); render(); }); break;
     case 'pickExo': modalExos(); break;
     case 'addExo': ajouterExo(v); save(); fermerModal(); render(); break;
-    case 'abandon': modalConfirm('Abandonner la séance sans enregistrer ?', 'Abandonner', () => { db.encours = null; state.finRepos = null; save(); state.tab = 'apercu'; render(); }); break;
+    case 'abandon': modalConfirm('Abandonner la séance sans enregistrer ?', 'Abandonner', () => { db.encours = null; state.finRepos = null; save(); state.tab = 'accueil'; render(); }); break;
     case 'terminer': terminer(); break;
     case 'rest30': state.finRepos = Math.max(Date.now(), state.finRepos) + 30000; state.vibre = false; renderRepos(); break;
     case 'restSkip': state.finRepos = null; renderRepos(); break;
@@ -1806,7 +1851,7 @@ document.addEventListener('click', async ev => {
     case 'pfPrev': lireChampsProfil(); state.etape = Math.max(0, (state.etape || 0) - 1); modalProfil(); break;
     case 'pfNext': lireChampsProfil();
       if ((state.etape || 0) < ETAPES.length - 1) { state.etape = (state.etape || 0) + 1; modalProfil(); }
-      else { const premier = !db.profil.ok; db.profil.ok = true; appliquerProfil(); save(); $('#modal').innerHTML = ''; state.tab = 'apercu'; render(); window.scrollTo(0, 0); toast(premier ? `Ton programme est prêt${db.profil.prenom ? ', ' + db.profil.prenom : ''} 💜` : 'Profil mis à jour'); }
+      else { const premier = !db.profil.ok; db.profil.ok = true; appliquerProfil(); save(); $('#modal').innerHTML = ''; state.tab = 'accueil'; render(); window.scrollTo(0, 0); toast(premier ? `Ton programme est prêt${db.profil.prenom ? ', ' + db.profil.prenom : ''} 💜` : 'Profil mis à jour'); }
       break;
     case 'iaPrep': demanderCoach(`Prépare ma séance d'aujourd'hui (${planSeance(prochaine()).nom}) selon mon objectif, ma fatigue et mon historique : pour chaque exercice, la charge et les reps à viser, et un point technique clé. Termine par une phrase de motivation.`); break;
     case 'iaBilan': demanderCoach(`Fais mon bilan personnalisé : ce qui progresse, ce qui stagne, mes points faibles par rapport à mon objectif, et 3 actions concrètes pour la semaine prochaine.`); break;
@@ -2325,6 +2370,10 @@ function modalFond() {
 // ============================================================
 if (db.encours) state.tab = 'seance';
 render();
+{ // animation de lancement
+  const sp = $('#splash');
+  if (sp) { sp.querySelector('.sp-logo').innerHTML = LOGO(88); setTimeout(() => sp.classList.add('fin'), matchMedia('(prefers-reduced-motion: reduce)').matches ? 150 : 1100); setTimeout(() => sp.remove(), 1700); }
+}
 Fond.init();
 if (!db.profil.ok) { state.etape = 0; setTimeout(modalProfil, 300); }
 SP.callback();
