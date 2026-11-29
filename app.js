@@ -1,6 +1,6 @@
 'use strict';
 {
-const VERSION = '17 (TMSC)';
+const VERSION = '18 (logo TMSC)';
 // ============================================================
 //  Données de base : muscles, exercices, programmes
 // ============================================================
@@ -721,8 +721,8 @@ function render() {
 }
 
 // ---------- Identité TMSC ----------
-// Symbole : un « T » dont la barre est une barre de musculation (disques aux extrémités)
-const GLYPHE = `<rect x="16" y="21" width="32" height="5.5" rx="2.75"/><rect x="11.5" y="14" width="6" height="19.5" rx="3"/><rect x="46.5" y="14" width="6" height="19.5" rx="3"/><rect x="6.5" y="17.5" width="4" height="12.5" rx="2"/><rect x="53.5" y="17.5" width="4" height="12.5" rx="2"/><path d="M28 26.5h8v19.5a4 4 0 0 1-4 4 4 4 0 0 1-4-4z"/>`;
+// Symbole : un « T » dont le pied monte en chevrons, comme des paliers de progression
+const GLYPHE = `<rect x="12" y="13" width="40" height="10" rx="2.5"/><path d="M26 23h12v9.5l-6-5-6 5z"/><path d="M26 36.5l6-5 6 5v5.5l-6-5-6 5z"/><path d="M26 46l6-5 6 5v5.5l-6-5-6 5z"/>`;
 let logoN = 0;
 const LOGO = (t = 40) => { const k = 'lg' + (logoN++); return `<svg class="logo" width="${t}" height="${t}" viewBox="0 0 64 64" role="img" aria-label="TMSC"><defs>
   <linearGradient id="${k}a" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#b57bff"/><stop offset=".55" stop-color="#7c3aed"/><stop offset="1" stop-color="#4c1d95"/></linearGradient>
