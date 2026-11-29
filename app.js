@@ -1,6 +1,6 @@
 'use strict';
 {
-const VERSION = '23 (programmes)';
+const VERSION = '24 (binômes)';
 // ============================================================
 //  Données de base : muscles, exercices, programmes
 // ============================================================
@@ -68,6 +68,7 @@ const LIB = [
   ['leg_curl_haltere', 'Leg curl allongé à l\'haltère', ['ischios'], [], 10, 15, 1, 0],
   ['curl_incline', 'Curl incliné aux haltères', ['biceps'], [], 8, 12, 1, 0],
   ['curl_concentre', 'Curl concentré', ['biceps'], [], 10, 12, 1, 0],
+  ['step_up', 'Montées sur banc avec haltères', ['quadriceps', 'fessiers'], [], 8, 12, 2, 0],
   ['releve_jambes_sol', 'Relevé de jambes au sol', ['abdos'], [], 10, 20, 0, 0],
   ['crunch_bicyclette', 'Crunch bicyclette', ['abdos'], [], 16, 30, 0, 0],
   ['dc_serre', 'Développé couché prise serrée', ['triceps', 'pectoraux'], ['epaules'], 6, 10, 2.5, 1],
@@ -99,16 +100,30 @@ const SEANCES_MUSCLE = [
   { id: 'fessiers', nom: 'Fessiers', ic: '🍑', m: ['fessiers', 'ischios'], ex: [['hip_thrust', 4], ['fentes_bulgares', 3], ['sdt_roumain', 3], ['abducteurs', 3], ['goblet_squat', 3]] },
   { id: 'abdos', nom: 'Abdos', ic: '🧱', m: ['abdos', 'lombaires'], ex: [['crunch_poulie', 3], ['releve_jambes', 3], ['gainage_roue', 3], ['crunch_sol', 3]] },
 ];
-const seanceMuscle = id => { const x = SEANCES_MUSCLE.find(s => s.id === id); return x && { nom: 'Séance ' + x.nom, ex: x.ex }; };
+// Séances en binôme (deux groupes par séance)
+const SEANCES_BINOMES = [
+  { id: 'pecs_triceps', g: 'Classiques', nom: 'Pecs + Triceps', ic: '🫁🔱', m: ['pectoraux', 'triceps'], ex: [['dc_barre', 4], ['dc_incline_halteres', 3], ['ecarte_poulie', 3], ['dc_serre', 3], ['barre_front', 3], ['ext_triceps_poulie', 3]] },
+  { id: 'dos_biceps', g: 'Classiques', nom: 'Dos + Biceps', ic: '🪽💪', m: ['dos', 'biceps'], ex: [['tractions', 4], ['rowing_barre', 4], ['tirage_vertical', 3], ['rowing_haltere', 3], ['curl_barre', 3], ['curl_incline', 3]] },
+  { id: 'epaules_abdos', g: 'Classiques', nom: 'Épaules + Abdos', ic: '🏔️🧱', m: ['epaules', 'abdos'], ex: [['dev_militaire', 4], ['elev_laterales', 4], ['face_pull', 3], ['oiseau', 3], ['crunch_poulie', 3], ['releve_jambes', 3]] },
+  { id: 'jambes_abdos', g: 'Classiques', nom: 'Jambes + Abdos', ic: '🦵🧱', m: ['quadriceps', 'ischios', 'fessiers', 'abdos'], ex: [['squat', 4], ['sdt_roumain', 3], ['presse', 3], ['leg_curl', 3], ['mollets_debout', 3], ['gainage_roue', 3]] },
+  { id: 'pecs_dos', g: 'Antagonistes', nom: 'Pecs + Dos', ic: '🫁🪽', m: ['pectoraux', 'dos'], ex: [['dc_barre', 4], ['rowing_barre', 4], ['dc_incline_halteres', 3], ['tirage_vertical', 3], ['ecarte_poulie', 2], ['pullover_poulie', 2]] },
+  { id: 'pecs_biceps', g: 'Antagonistes', nom: 'Pecs + Biceps', ic: '🫁💪', m: ['pectoraux', 'biceps'], ex: [['dc_barre', 4], ['dc_incline_halteres', 3], ['ecarte_poulie', 3], ['curl_barre', 3], ['curl_marteau', 3]] },
+  { id: 'dos_triceps', g: 'Antagonistes', nom: 'Dos + Triceps', ic: '🪽🔱', m: ['dos', 'triceps'], ex: [['tractions', 4], ['rowing_barre', 3], ['rowing_haltere', 3], ['dc_serre', 3], ['ext_triceps_poulie', 3]] },
+  { id: 'biceps_triceps', g: 'Bras et jambes', nom: 'Biceps + Triceps', ic: '💪🔱', m: ['biceps', 'triceps'], ex: [['curl_barre', 3], ['barre_front', 3], ['curl_incline', 3], ['ext_triceps_poulie', 3], ['curl_marteau', 3], ['ext_triceps_haltere', 3]] },
+  { id: 'fessiers_ischios', g: 'Bras et jambes', nom: 'Fessiers + Ischios', ic: '🍑🦵', m: ['fessiers', 'ischios'], ex: [['hip_thrust', 4], ['sdt_roumain', 4], ['fentes_bulgares', 3], ['leg_curl', 3], ['abducteurs', 3]] },
+  { id: 'quadris_mollets', g: 'Bras et jambes', nom: 'Quadriceps + Mollets', ic: '🦵🦶', m: ['quadriceps', 'mollets'], ex: [['squat', 4], ['presse', 3], ['fentes_bulgares', 3], ['leg_extension', 3], ['mollets_debout', 4]] },
+];
+const toutesSeances = () => [...SEANCES_BINOMES, ...SEANCES_MUSCLE];
+const seanceMuscle = id => { const x = toutesSeances().find(s => s.id === id); return x && { nom: 'Séance ' + x.nom, ex: x.ex }; };
 PROGS[5] = [
   { nom: 'Pecs + triceps', ex: [['dc_barre', 4], ['dc_incline_halteres', 3], ['ecarte_poulie', 3], ['dc_serre', 3], ['ext_triceps_poulie', 3]] },
   { nom: 'Dos + biceps', ex: [['tractions', 4], ['rowing_barre', 4], ['tirage_vertical', 3], ['rowing_haltere', 3], ['curl_barre', 3], ['curl_marteau', 3]] },
-  { nom: 'Jambes', ex: [['squat', 4], ['sdt_roumain', 3], ['presse', 3], ['fentes_bulgares', 3], ['leg_curl', 3], ['mollets_debout', 4]] },
-  { nom: 'Épaules + abdos', ex: [['dev_militaire', 4], ['elev_laterales', 4], ['face_pull', 3], ['oiseau', 3], ['crunch_poulie', 3], ['releve_jambes', 3]] },
-  { nom: 'Bras', ex: [['curl_barre', 3], ['barre_front', 3], ['curl_incline', 3], ['ext_triceps_poulie', 3], ['curl_marteau', 3], ['ext_triceps_haltere', 3]] },
+  { nom: 'Jambes + abdos', ex: [['squat', 4], ['sdt_roumain', 3], ['presse', 3], ['leg_curl', 3], ['mollets_debout', 3], ['gainage_roue', 3]] },
+  { nom: 'Épaules + trapèzes', ex: [['dev_militaire', 4], ['elev_laterales', 4], ['dev_halteres_assis', 3], ['oiseau', 3], ['face_pull', 3], ['shrugs', 3]] },
+  { nom: 'Biceps + triceps', ex: [['curl_barre', 3], ['barre_front', 3], ['curl_incline', 3], ['ext_triceps_poulie', 3], ['curl_marteau', 3], ['ext_triceps_haltere', 3]] },
 ];
 const JOURS_DEFAUT = { 3: [1, 3, 5], 4: [1, 2, 4, 5], 5: [1, 2, 3, 4, 5] }; // 0 = dimanche (JS)
-const NOM_PROG = { 3: 'Full body 3×/semaine : chaque muscle est travaillé 3 fois. Idéal pour progresser vite avec un emploi du temps chargé.', 4: 'Haut / Bas 4×/semaine : plus de volume par séance, chaque muscle est travaillé 2 fois par semaine.', 5: 'Split 5 jours : un groupe musculaire par séance (pecs, dos, jambes, épaules, bras), beaucoup de volume sur chaque muscle.' };
+const NOM_PROG = { 3: 'Full body 3×/semaine : chaque muscle est travaillé 3 fois. Idéal pour progresser vite avec un emploi du temps chargé.', 4: 'Haut / Bas 4×/semaine : plus de volume par séance, chaque muscle est travaillé 2 fois par semaine.', 5: 'Binômes 5 jours : pecs + triceps, dos + biceps, jambes + abdos, épaules + trapèzes, biceps + triceps. Beaucoup de volume sur chaque muscle.' };
 
 // ============================================================
 //  Personnalisation (profil → fourchettes de reps, séries, exercices)
@@ -141,7 +156,7 @@ const EQ_EX = {
   dev_militaire: ['barre'], dev_halteres_assis: ['halteres', 'banc'], elev_laterales: ['halteres'], face_pull: ['poulie_haute'], oiseau: ['halteres'], shrugs: ['halteres'],
   curl_barre: ['barre'], curl_marteau: ['halteres'], curl_poulie_haute: ['poulie_haute'], ext_triceps_poulie: ['poulie_haute'], ext_triceps_haltere: ['halteres'], barre_front: ['barre', 'banc'],
   squat: ['barre', 'rack'], goblet_squat: ['halteres'], presse: ['machine'], fentes_bulgares: ['halteres', 'banc'], leg_extension: ['machine'], leg_curl: ['machine'],
-  sdt_roumain: ['barre'], sdt_halteres: ['halteres'], leg_curl_haltere: ['halteres', 'banc'], curl_incline: ['halteres', 'banc'], curl_concentre: ['halteres'], dc_serre: ['barre', 'banc'], souleve_terre: ['barre'], hip_thrust: ['barre', 'banc'], mollets_debout: ['machine'], mollets_halteres: ['halteres'],
+  sdt_roumain: ['barre'], sdt_halteres: ['halteres'], leg_curl_haltere: ['halteres', 'banc'], step_up: ['halteres', 'banc'], curl_incline: ['halteres', 'banc'], curl_concentre: ['halteres'], dc_serre: ['barre', 'banc'], souleve_terre: ['barre'], hip_thrust: ['barre', 'banc'], mollets_debout: ['machine'], mollets_halteres: ['halteres'],
   crunch_poulie: ['poulie_haute'], releve_jambes: ['barre_traction'], gainage_roue: ['roue'],
   chest_press: ['machine'], pec_deck: ['machine'], shoulder_press_machine: ['machine'], tractions_assistees: ['machine'], abducteurs: ['machine'], adducteurs: ['machine'], crunch_machine: ['machine'],
 };
@@ -164,7 +179,8 @@ function planSeance(prog) {
       const pris = new Set([...vus].map(sig));
       const cands = [SUB_MAISON[id], ...alternatives(id, 14).map(e => e.id)].filter(c => c && EX[c] && faisable(c) && !vus.has(c));
       const p0 = EX[id].p[0], meme = c => EX[c].p[0] === p0;
-      const sub = cands.find(c => meme(c) && !pris.has(sig(c))) || cands.find(meme) || cands.find(c => !pris.has(sig(c))) || cands[0];
+      const memeType = c => meme(c) && EX[c].poly === EX[id].poly;
+      const sub = cands.find(c => memeType(c) && !pris.has(sig(c))) || cands.find(memeType) || cands.find(c => meme(c) && !pris.has(sig(c))) || cands.find(meme) || cands.find(c => !pris.has(sig(c))) || cands[0];
       if (!sub) continue;
       id = sub; vus.add(id);
     } else if (ex.some(([x]) => x === id)) continue;
@@ -1477,15 +1493,16 @@ function vueProgrammes() {
     return `<button class="tuile2" data-a="voirProgMuscle" data-v="${x.id}"><span class="ti">${x.ic}</span><b>${x.nom}</b><span class="small mute">${plan.ex.length} exos · ${series} séries</span><span class="small" style="margin-top:4px;color:${pire === 'pret' ? 'var(--ok)' : STATUTS[pire][1]}">● ${pire === 'pret' ? 'Prêt' : STATUTS[pire][0]}</span></button>`;
   };
   return `<div class="topbar"><button class="pill" data-a="fermerProgrammes">‹ Retour</button><b class="sp" style="text-align:center">Programmes</b><span style="width:70px"></span></div>
-  <h2>TON PROGRAMME DE LA SEMAINE</h2><div class="card"><div class="seg">${[[3, 'Full body ×3'], [4, 'Haut/Bas ×4'], [5, 'Split ×5']].map(([n, l]) => `<button data-a="prog" data-v="${n}" class="${r.n === n ? 'on' : ''}">${l}</button>`).join('')}</div>
+  <h2>TON PROGRAMME DE LA SEMAINE</h2><div class="card"><div class="seg">${[[3, 'Full body ×3'], [4, 'Haut/Bas ×4'], [5, 'Binômes ×5']].map(([n, l]) => `<button data-a="prog" data-v="${n}" class="${r.n === n ? 'on' : ''}">${l}</button>`).join('')}</div>
   <p class="small mute" style="margin-top:0">${NOM_PROG[r.n]}</p>
   <div class="list">${PROGS[r.n].map(planSeance).map(p => `<div class="row"><span class="sp"><b>${esc(p.nom)}</b><span class="small mute" style="display:block">${p.ex.map(([id]) => esc(EX[id].nom)).join(' · ')}</span></span></div>`).join('')}</div></div>
-  <h2>SÉANCES PAR PARTIE DU CORPS ${aLaMaison() ? '· 🏠 MAISON' : '· 🏢 SALLE'}</h2>
-  <p class="small mute" style="margin-top:-4px">Lance une séance dédiée quand tu veux, en plus ou à la place de ton programme. Elle s'adapte à ton matériel ${aLaMaison() ? 'de la maison' : 'de la salle'}.</p>
-  <div class="acc-grille">${SEANCES_MUSCLE.map(carte).join('')}</div>`;
+  <h2>SÉANCES EN BINÔME ${aLaMaison() ? '· 🏠 MAISON' : '· 🏢 SALLE'}</h2>
+  <p class="small mute" style="margin-top:-4px">Deux groupes musculaires par séance. Lance-en une quand tu veux, en plus ou à la place de ton programme : elle s'adapte à ton matériel ${aLaMaison() ? 'de la maison' : 'de la salle'}.</p>
+  ${['Classiques', 'Antagonistes', 'Bras et jambes'].map(g => `<div class="small mute" style="margin:14px 0 8px;font-weight:600">${g}${g === 'Antagonistes' ? ' · muscles opposés, on récupère pendant que l\'autre travaille' : g === 'Classiques' ? ' · muscles qui travaillent ensemble' : ''}</div><div class="acc-grille">${SEANCES_BINOMES.filter(x => x.g === g).map(carte).join('')}</div>`).join('')}
+  <details style="margin-top:16px"><summary>Séances sur un seul muscle</summary><div class="acc-grille" style="margin-top:10px">${SEANCES_MUSCLE.map(carte).join('')}</div></details>`;
 }
 function modalProgMuscle(id) {
-  const x = SEANCES_MUSCLE.find(s => s.id === id), plan = planSeance({ nom: x.nom, ex: x.ex }), c = {};
+  const x = toutesSeances().find(s => s.id === id), plan = planSeance({ nom: x.nom, ex: x.ex }), c = {};
   x.m.forEach(m => c[m] = encre());
   modal(`<div class="row"><div class="sp"><div class="kicker">SÉANCE ${aLaMaison() ? '🏠 MAISON' : '🏢 SALLE'}</div><div class="big">${x.ic} ${x.nom}</div></div><button class="pill" data-a="fermerModal">Fermer</button></div>
   <div class="bodies" style="max-width:220px;margin:10px auto">${corpsSVG(true, c, '', false)}${corpsSVG(false, c, '', false)}</div>
@@ -1692,6 +1709,7 @@ const TECH = {
   leg_curl_haltere: ['dumbbell lying leg curl', ['Allongé sur le ventre sur le banc, haltère tenu entre les pieds.', 'Ramène les talons vers les fesses sans décoller les hanches.', 'Redescends lentement, charge légère au début.']],
   curl_incline: ['incline dumbbell curl', ['Assis sur un banc incliné à 45°, bras pendants derrière le buste.', 'Monte les haltères sans avancer les coudes.', 'Descends lentement jusqu\'à l\'étirement complet.']],
   curl_concentre: ['concentration curl', ['Assis, coude calé contre l\'intérieur de la cuisse.', 'Monte l\'haltère vers l\'épaule en serrant le biceps.', 'Descente lente, bras presque tendu.']],
+  step_up: ['dumbbell step up', ['Un pied entier sur le banc, haltères en main, buste droit.', 'Monte en poussant dans le talon du pied posé, sans t\'aider de la jambe arrière.', 'Redescends lentement ; fais toutes les reps d\'une jambe puis change.']],
   releve_jambes_sol: ['lying leg raise', ['Allongé sur le dos, mains sous les fesses, bas du dos plaqué au sol.', 'Monte les jambes tendues à la verticale.', 'Redescends lentement sans toucher le sol.']],
   crunch_bicyclette: ['bicycle crunch', ['Allongé, mains derrière la tête, jambes levées.', 'Amène le coude vers le genou opposé en tendant l\'autre jambe.', 'Alterne lentement les côtés, sans tirer sur la nuque.']],
   dc_serre: ['close grip bench press', ['Mains écartées de la largeur des épaules, pas plus serré.', 'Coudes près du corps en descendant au bas des pecs.', 'Pousse en verrouillant avec les triceps.']],
@@ -1863,7 +1881,7 @@ function vueReglages() {
   ${pf.priorites.length ? `<div class="small mute">Priorités : ${pf.priorites.map(m => MUSCLES[m].replace(' (grand dorsal)', '')).join(', ')}</div>` : ''}${pf.zones.length ? `<div class="small mute">Zones sensibles : ${pf.zones.map(z => ZONES[z][0]).join(', ')}</div>` : ''}</div><button class="pill" data-a="profil">Modifier</button></div></div>
   <h2>AMBIANCE</h2><div class="card"><div class="small mute" style="margin-bottom:8px">Apparence</div>
   <div class="seg">${[['auto', 'Automatique'], ['clair', 'Clair'], ['sombre', 'Sombre']].map(([v, n]) => `<button data-a="theme" data-v="${v}" class="${(db.ui.theme || 'auto') === v ? 'on' : ''}">${n}</button>`).join('')}</div><button class="row" style="width:100%;text-align:left" data-a="fond"><span class="apercuFond" style="background:${(SCENES[db.ui.fond].ciel) || 'linear-gradient(135deg,#2a2d35,#15171c)'}"></span><span class="sp"><b>Fond d'écran</b><span class="small mute" style="display:block">${SCENES[db.ui.fond].nom}</span></span><span class="mute">›</span></button></div>
-  <h2>PROGRAMME</h2><div class="card"><div class="seg">${[[3, 'Full body ×3'], [4, 'Haut/Bas ×4'], [5, 'Split ×5']].map(([n, l]) => `<button data-a="prog" data-v="${n}" class="${r.n === n ? 'on' : ''}">${l}</button>`).join('')}</div>
+  <h2>PROGRAMME</h2><div class="card"><div class="seg">${[[3, 'Full body ×3'], [4, 'Haut/Bas ×4'], [5, 'Binômes ×5']].map(([n, l]) => `<button data-a="prog" data-v="${n}" class="${r.n === n ? 'on' : ''}">${l}</button>`).join('')}</div>
   <p class="small mute" style="margin-top:0">${NOM_PROG[r.n]}</p>
   ${PROGS[r.n].map(planSeance).map(p => `<details><summary>${p.nom}</summary><div class="list small">${p.ex.map(([id, n]) => `<div class="row"><button class="sp exo-lien" data-a="fiche" data-v="${id}">${esc(EX[id].nom)} <span class="mute">⇄</span></button><span class="mute">${n} × ${EX[id].min}–${EX[id].max}</span></div>`).join('')}</div></details>`).join('')}</div>
   ${Object.keys(db.remplacements || {}).length ? `<h2>EXERCICES REMPLACÉS</h2><div class="card list">${Object.entries(db.remplacements).filter(([a, b]) => EX[a] && EX[b]).map(([a, b]) => `<div class="row"><span class="sp"><s class="mute">${esc(EX[a].nom)}</s> → <b>${esc(EX[b].nom)}</b></span><button class="pill" style="font-size:13px" data-a="rempAnnuler" data-v="${a}">Rétablir</button></div>`).join('')}</div>` : ''}
@@ -1939,7 +1957,7 @@ function modalProfil() {
   if (e === 'priorites') corpsHtml = `<div class="big">Tes priorités</div><p class="small mute">Muscles que tu veux développer en priorité (facultatif) : l'app leur ajoute du travail.</p>
     <div class="chips">${M.map(m => `<button class="chip ${P.priorites.includes(m) ? 'on' : ''}" data-a="pfTog" data-v="priorites:${m}"><i>✓</i>${MUSCLES[m].replace(' (grand dorsal)', '')}</button>`).join('')}</div>
     <p class="small mute" style="margin-top:16px">Zones sensibles ou anciennes blessures :</p><div class="chips">${Object.entries(ZONES).map(([z, [n]]) => `<button class="chip ${P.zones.includes(z) ? 'on' : ''}" data-a="pfTog" data-v="zones:${z}"><i>✓</i>${n}</button>`).join('')}</div>`;
-  if (e === 'rythme') corpsHtml = `<div class="big">Ton rythme</div><div class="opts">${carte('pfN', '3', db.reglages.n === 3, '3 séances / semaine', 'Full body : chaque muscle 3 fois', '3️⃣')}${carte('pfN', '4', db.reglages.n === 4, '4 séances / semaine', 'Haut / Bas : plus de volume', '4️⃣')}${carte('pfN', '5', db.reglages.n === 5, '5 séances / semaine', 'Split : un muscle par jour', '5️⃣')}</div>
+  if (e === 'rythme') corpsHtml = `<div class="big">Ton rythme</div><div class="opts">${carte('pfN', '3', db.reglages.n === 3, '3 séances / semaine', 'Full body : chaque muscle 3 fois', '3️⃣')}${carte('pfN', '4', db.reglages.n === 4, '4 séances / semaine', 'Haut / Bas : plus de volume', '4️⃣')}${carte('pfN', '5', db.reglages.n === 5, '5 séances / semaine', 'Binômes : pecs + triceps, dos + biceps…', '5️⃣')}</div>
     <label class="small mute" for="pfCible" style="display:block;margin-top:14px">Poids visé (facultatif, kg)</label><input type="text" inputmode="decimal" id="pfCible" value="${P.poidsCible ? kg(P.poidsCible) : ''}" placeholder="ex. 78" style="margin-top:6px">`;
   modal(`<div class="row"><div class="steps sp">${ETAPES.map((_, i) => `<i class="${i <= k ? 'on' : ''}"></i>`).join('')}</div>${P.ok ? '<button class="pill" data-a="fermerModal">Fermer</button>' : ''}</div>
   <div style="margin-top:14px">${corpsHtml}</div>
