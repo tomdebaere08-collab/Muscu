@@ -1,6 +1,6 @@
 'use strict';
 {
-const VERSION = '24 (binômes)';
+const VERSION = '25 (charges auto)';
 // ============================================================
 //  Données de base : muscles, exercices, programmes
 // ============================================================
@@ -261,29 +261,35 @@ function historique(id) {
 }
 function resume(e) { return faites(e).map(s => `${kg(s.p)}×${s.r}`).join(' · ') || '—'; }
 
+const pas = (ex, v) => Math.max(0, Math.round(v / ex.inc) * ex.inc);
 function suggestion(ex) {
   const h = historique(ex.id);
   if (!h.length) return { p: 0, r: ex.min, msg: `Première fois : choisis une charge qui te permet ${ex.min}–${ex.max} reps en gardant 2 reps en réserve.` };
   const last = h[h.length - 1].e, charge = chargeMax(last);
   const travail = faites(last).filter(s => s.p === charge);
   const minR = Math.min(...travail.map(s => s.r));
-  if (!ex.inc) return { p: charge, r: minR + 1, msg: `Vise ${minR + 1} reps par série (+1 par rapport à la dernière fois).` };
+  if (!ex.inc) return { p: charge, r: minR + 1, msg: `Vise ${minR + 1} reps par série (+1 par rapport à la dernière fois).`, dir: 0 };
+  const auto = db.reglages.autoCharge !== false;
   if (travail.every(s => s.r >= ex.max)) {
-    const n = charge + ex.inc;
-    return { p: n, r: ex.min, msg: `🔥 ${ex.max} reps atteintes partout : monte à ${kg(n)} kg et repars à ${ex.min} reps.` };
+    const tresFacile = auto && minR >= ex.max + 3, n = charge + ex.inc * (tresFacile ? 2 : 1);
+    return { p: n, r: ex.min, dir: 1, msg: tresFacile ? `🚀 Très facile la dernière fois (${minR}+ reps) : monte de 2 paliers, à ${kg(n)} kg.` : `🔥 ${ex.max} reps atteintes partout : monte à ${kg(n)} kg et repars à ${ex.min} reps.` };
   }
   if (minR < ex.min) {
     if (h.length >= 2) {
       const av = h[h.length - 2].e, cav = chargeMax(av);
       if (faites(av).filter(s => s.p === cav).some(s => s.r < ex.min) && cav >= charge) {
-        const d = Math.max(0, Math.round(charge * 0.9 / ex.inc) * ex.inc);
-        return { p: d, r: ex.max, msg: `2 séances sous l'objectif : décharge à ${kg(d)} kg (−10 %) puis reprends la progression.` };
+        const d = pas(ex, charge * 0.9);
+        return { p: d, r: ex.max, dir: -1, msg: `2 séances sous l'objectif : charge baissée à ${kg(d)} kg (−10 %), puis on reprend la progression.` };
       }
     }
-    return { p: charge, r: ex.min, msg: `Garde ${kg(charge)} kg et vise au moins ${ex.min} reps sur chaque série.` };
+    if (auto && minR <= ex.min - 2) {
+      const d = Math.min(charge - ex.inc, pas(ex, charge * 0.95));
+      return { p: d, r: ex.min, dir: -1, msg: `Trop lourd la dernière fois (${minR} reps au lieu de ${ex.min}) : charge baissée à ${kg(d)} kg pour réussir toutes tes séries.` };
+    }
+    return { p: charge, r: ex.min, dir: 0, msg: `Garde ${kg(charge)} kg et vise au moins ${ex.min} reps sur chaque série.` };
   }
   const c = Math.min(minR + 1, ex.max);
-  return { p: charge, r: c, msg: `Garde ${kg(charge)} kg et ajoute 1 rep (vise ${c}). À ${ex.max} reps partout → +${kg(ex.inc)} kg.` };
+  return { p: charge, r: c, dir: 0, msg: `Garde ${kg(charge)} kg et ajoute 1 rep (vise ${c}). À ${ex.max} reps partout → +${kg(ex.inc)} kg.` };
 }
 
 function fatigue(now = Date.now()) {
@@ -667,7 +673,7 @@ async function chargerSDK() { if (!Anthropic) Anthropic = (await import(SDK_URL)
 const SYSTEME = `Tu es le coach de musculation personnel intégré à l'app « TMSC ». Tu parles français et tu tutoies l'utilisateur, avec un ton direct, bienveillant et motivant.
 Appuie-toi d'abord sur ses données d'entraînement (fournies plus bas) pour donner des conseils concrets et chiffrés : charges en kg, séries × répétitions, temps de repos, jours de repos.
 Adapte chaque conseil à son profil (objectif, niveau, matériel, muscles prioritaires, zones sensibles) : c'est un coaching personnel, pas générique.
-Logique de l'app, à respecter : double progression. On garde une charge jusqu'à réussir le haut de la fourchette de répétitions sur toutes les séries, puis on ajoute l'incrément de l'exercice. Deux séances de suite sous le bas de la fourchette → décharge de 10 %. 10 à 20 séries par muscle et par semaine. Si tu proposes autre chose, explique pourquoi.
+Logique de l'app, à respecter : double progression. On garde une charge jusqu'à réussir le haut de la fourchette de répétitions sur toutes les séries, puis on ajoute l'incrément de l'exercice. Deux séances de suite sous le bas de la fourchette → décharge de 10 %. L'app ajuste aussi automatiquement : +2 paliers si c'était très facile (3 reps au-dessus du haut de fourchette), −5 % si l'utilisateur a raté de 2 reps ou plus, et pendant la séance les séries suivantes montent ou baissent selon la série réalisée. 10 à 20 séries par muscle et par semaine. Si tu proposes autre chose, explique pourquoi.
 Les « suggestions de l'app » dans les données sont calculées automatiquement : tu peux les confirmer ou les ajuster si l'historique le justifie.
 Sécurité : en cas de douleur articulaire, de blessure ou de symptôme inhabituel, conseille de réduire la charge et de consulter un professionnel de santé. Pas de conseils médicaux ni de dopage.
 Format : l'écran est celui d'un téléphone. Réponds en 3 à 10 lignes, avec des listes à puces « - » si utile et **gras** pour les chiffres clés. Pas de tableaux ni de titres. Si une donnée manque, dis-le et propose une estimation prudente.`;
@@ -961,10 +967,11 @@ function vueSeance() {
     h += `<div class="card"><div class="row"><div class="sp"><button class="b exo-lien" data-a="fiche" data-v="${e.id}">${esc(ex.nom)} <span class="vid-badge">${(db.videos || {})[e.id] ? '▶︎ démo' : 'ⓘ'}</span></button>
     <div class="small mute">Objectif ${ex.min}–${ex.max} reps · repos ${Math.floor(ex.repos / 60)} min${ex.repos % 60 ? ' ' + ex.repos % 60 : ''}</div>
     ${prev ? `<div class="small mute">Dernière fois : ${resume(prev)}</div>` : ''}
+    ${prev && sug.dir && db.reglages.autoCharge !== false ? `<div class="small" style="margin-top:3px;font-weight:600;color:${sug.dir > 0 ? 'var(--ok)' : 'var(--yel)'}">${sug.dir > 0 ? '↑ Charge augmentée' : '↓ Charge baissée'} aujourd'hui : ${kg(sug.p)} kg (${sug.dir > 0 ? '+' : '−'}${kg(Math.abs(sug.p - chargeMax(prev)))} kg)</div>` : ''}
     ${zoneDe(e.id).length ? `<div class="small" style="color:var(--yel);margin-top:4px">⚠️ Zone sensible (${zoneDe(e.id).join(', ').toLowerCase()}) : échauffe-toi bien, charge modérée, arrête si douleur.</div>` : ''}</div><div class="row" style="gap:6px;flex:none"><button class="pill" data-a="altExo" data-i="${i}" aria-label="Remplacer l'exercice">⇄</button><button class="pill" data-a="supprExo" data-i="${i}" aria-label="Supprimer l'exercice">✕</button></div></div>`;
     e.sets.forEach((st, j) => {
       h += `<div class="set ${st.f ? 'done' : ''}"><span class="n">${j + 1}</span>
-      <input type="text" inputmode="decimal" value="${st.p ? kg(st.p) : ''}" placeholder="kg" data-a="poids" data-i="${i}" data-j="${j}" aria-label="Charge en kg">
+      <div class="poids-wrap"><input type="text" inputmode="decimal" value="${st.p ? kg(st.p) : ''}" placeholder="kg" data-a="poids" data-i="${i}" data-j="${j}" aria-label="Charge en kg">${st.auto && !st.f ? `<span class="auto ${st.auto > 0 ? 'up' : 'down'}" title="Ajusté automatiquement">${st.auto > 0 ? '↑' : '↓'}</span>` : ''}</div>
       <div class="reps"><button data-a="reps" data-i="${i}" data-j="${j}" data-v="-1">−</button><span>${st.r} reps</span><button data-a="reps" data-i="${i}" data-j="${j}" data-v="1">+</button></div>
       <button class="chk ${st.f ? 'on' : ''}" data-a="valider" data-i="${i}" data-j="${j}" aria-label="Valider la série">✓</button></div>`;
     });
@@ -1042,15 +1049,29 @@ function relatif(t) {
 const debutJour = t => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); };
 
 // ---------- Conseil après chaque série ----------
+// Après une série validée : ajuste les séries suivantes (celles que tu n'as pas modifiées à la main)
+function ajusterSuite(e, j) {
+  const ex = EX[e.id], s = e.sets[j], suite = e.sets.slice(j + 1).filter(x => !x.f && x.p === s.p && !x.manuel);
+  if (!suite.length || db.reglages.autoCharge === false) return null;
+  if (!ex.inc) { if (s.r >= ex.max + 2) { suite.forEach(x => x.r = Math.max(x.r, s.r)); return { dir: 1, reps: s.r }; } return null; }
+  if (!s.p) return null;
+  let n = null;
+  if (s.r >= ex.max + 2) n = s.p + ex.inc * (s.r >= ex.max + 5 ? 2 : 1);
+  else if (s.r < ex.min) n = Math.min(s.p - ex.inc, pas(ex, s.p * (s.r <= ex.min - 3 ? 0.85 : 0.92)));
+  if (n == null || n < 0) return null;
+  const dir = n > s.p ? 1 : -1;
+  suite.forEach(x => { x.p = n; x.auto = dir; if (dir < 0) x.r = ex.min; });
+  return { dir, p: n, nb: suite.length };
+}
 function conseilSerie(i, j) {
   const e = db.encours.ex[i], ex = EX[e.id], s = e.sets[j], suiv = e.sets.slice(j + 1).find(x => !x.f);
-  const inc = ex.inc || 0, prochaineCharge = p => suiv && !suiv.f && suiv.p === s.p ? (suiv.p = p, ' (déjà réglé pour la suivante)') : '';
+  const aj = ajusterSuite(e, j), fait = aj && aj.p != null ? ` ${aj.dir > 0 ? '↑' : '↓'} Réglé automatiquement à ${kg(aj.p)} kg pour ${aj.nb > 1 ? `les ${aj.nb} séries suivantes` : 'la série suivante'}.` : '';
   let txt;
-  if (!suiv) txt = `Dernière série de ${ex.nom} ✅ ${s.r >= ex.max ? 'Objectif atteint : la charge montera la prochaine fois.' : 'Bien joué, passe à la suite.'}`;
-  else if (inc && s.r >= ex.max + 2) txt = `Trop facile (${s.r} reps) : passe à ${kg(s.p + inc)} kg${prochaineCharge(s.p + inc)}.`;
+  if (!suiv) txt = `Dernière série de ${ex.nom} ✅ ${s.r >= ex.max ? 'Objectif atteint : la charge montera la prochaine fois.' : s.r < ex.min ? 'Sous l\'objectif : la charge sera ajustée la prochaine fois.' : 'Bien joué, passe à la suite.'}`;
+  else if (ex.inc && s.r >= ex.max + 2) txt = `Trop facile (${s.r} reps) : on monte.${fait || ` Passe à ${kg(s.p + ex.inc)} kg.`}`;
   else if (s.r >= ex.max) txt = `Haut de fourchette atteint 💪 Garde ${kg(s.p)} kg et vise encore ${ex.max} reps.`;
   else if (s.r >= ex.min) txt = `Bonne série (${s.r} reps). Garde ${kg(s.p)} kg et vise ${Math.min(ex.max, s.r + 1)} reps.`;
-  else if (inc && s.p > 0) { const n = Math.max(0, Math.round(s.p * .9 / inc) * inc); txt = `Un peu lourd (${s.r} < ${ex.min} reps) : baisse à ${kg(n)} kg${prochaineCharge(n)}.`; }
+  else if (ex.inc && s.p > 0) txt = `Trop lourd (${s.r} < ${ex.min} reps) : on baisse.${fait || ` Passe à ${kg(pas(ex, s.p * .9))} kg.`}`;
   else txt = `${s.r} reps : sous l'objectif (${ex.min}), récupère bien et garde une technique propre.`;
   if (suiv && zoneDe(e.id).length && s.r < ex.min) txt += ' Zone sensible : ne force pas.';
   return txt;
@@ -1885,6 +1906,7 @@ function vueReglages() {
   <p class="small mute" style="margin-top:0">${NOM_PROG[r.n]}</p>
   ${PROGS[r.n].map(planSeance).map(p => `<details><summary>${p.nom}</summary><div class="list small">${p.ex.map(([id, n]) => `<div class="row"><button class="sp exo-lien" data-a="fiche" data-v="${id}">${esc(EX[id].nom)} <span class="mute">⇄</span></button><span class="mute">${n} × ${EX[id].min}–${EX[id].max}</span></div>`).join('')}</div></details>`).join('')}</div>
   ${Object.keys(db.remplacements || {}).length ? `<h2>EXERCICES REMPLACÉS</h2><div class="card list">${Object.entries(db.remplacements).filter(([a, b]) => EX[a] && EX[b]).map(([a, b]) => `<div class="row"><span class="sp"><s class="mute">${esc(EX[a].nom)}</s> → <b>${esc(EX[b].nom)}</b></span><button class="pill" style="font-size:13px" data-a="rempAnnuler" data-v="${a}">Rétablir</button></div>`).join('')}</div>` : ''}
+  <h2>PROGRESSION</h2><div class="card"><label class="row"><span class="sp">Ajustement automatique des charges <span class="small mute" style="display:block">La charge monte quand tu réussis toutes tes reps (de 2 paliers si c'est très facile) et baisse quand tu n'atteins pas le minimum, pendant la séance et d'une séance à l'autre.</span></span><input type="checkbox" data-a="autoCharge" ${db.reglages.autoCharge !== false ? 'checked' : ''} style="width:24px;height:24px"></label></div>
   <h2>JOURS ET HORAIRE</h2><div class="card"><div class="row" style="justify-content:space-between">${[1, 2, 3, 4, 5, 6, 0].map((j, k) => `<button class="pill ${r.jours.includes(j) ? 'on' : ''}" style="width:40px;padding:0;height:40px" data-a="jour" data-v="${j}">${'LMMJVSD'[k]}</button>`).join('')}</div>
   ${r.jours.length !== r.n ? `<p class="small" style="color:var(--yel)">⚠️ ${r.jours.length} jour(s) choisi(s) pour ${r.n} séances</p>` : ''}
   <div class="row" style="margin-top:12px"><label class="sp" for="heure">Heure</label><input type="time" id="heure" value="${r.heure}" data-a="heure" style="width:130px"></div>
@@ -2214,7 +2236,7 @@ document.addEventListener('change', ev => {
   const t = ev.target, a = t.dataset.a;
   if (a === 'poids') {
     const x = parseFloat(String(t.value).replace(',', '.')), sets = db.encours.ex[+t.dataset.i].sets, j = +t.dataset.j;
-    sets[j].p = x >= 0 ? x : 0;
+    sets[j].p = x >= 0 ? x : 0; sets[j].manuel = true; sets[j].auto = 0;
     let copie = false; for (let k = j + 1; k < sets.length; k++) if (!sets[k].f && !sets[k].p) { sets[k].p = sets[j].p; copie = true; }
     save(); if (copie) render();
   }
@@ -2245,6 +2267,7 @@ document.addEventListener('change', ev => {
   }
   else if (a === 'widgetAuto') { db.widget = Object.assign(db.widget || {}, { auto: t.checked }); save(); }
   else if (a === 'vege') { db.nutri = Object.assign(db.nutri || {}, { vege: t.checked }); save(); render(); }
+  else if (a === 'autoCharge') { db.reglages.autoCharge = t.checked; save(); toast(t.checked ? 'Ajustement automatique activé' : 'Ajustement automatique désactivé'); }
   else if (a === 'iaSerie') { db.ia.serie = t.checked; save(); }
   else if (a === 'fondEco') { db.ui.eco = t.checked; save(); }
   else if (a === 'pluieSur') { db.ui.pluieSur = t.checked; save(); Fond.appliquer(); modalFond(); }
