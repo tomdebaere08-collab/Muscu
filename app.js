@@ -1,6 +1,6 @@
 'use strict';
 {
-const VERSION = '21 (recettes)';
+const VERSION = '22 (salle / maison)';
 // ============================================================
 //  Données de base : muscles, exercices, programmes
 // ============================================================
@@ -59,6 +59,13 @@ const LIB = [
   ['abducteurs', 'Abducteurs (machine)', ['fessiers'], [], 12, 20, 5, 0],
   ['adducteurs', 'Adducteurs (machine)', ['quadriceps'], [], 12, 20, 5, 0],
   ['crunch_machine', 'Crunch (machine)', ['abdos'], [], 10, 15, 2.5, 0],
+  ['pullover_poulie', 'Pull-over à la poulie haute', ['dos'], ['triceps'], 10, 15, 2.5, 0],
+  ['tirage_haut_unilateral', 'Tirage vertical unilatéral (poulie haute)', ['dos', 'biceps'], [], 10, 12, 2.5, 1],
+  ['curl_poulie_haute', 'Curl biceps à la poulie haute', ['biceps'], [], 10, 15, 2.5, 0],
+  ['ecarte_poulie_haute', 'Écarté unilatéral poulie haute', ['pectoraux'], [], 12, 15, 2.5, 0],
+  ['dc_incline_barre', 'Développé incliné à la barre', ['pectoraux', 'epaules'], ['triceps'], 6, 10, 2.5, 1],
+  ['rowing_pendlay', 'Rowing barre buste penché (au sol)', ['dos'], ['biceps', 'lombaires'], 6, 10, 2.5, 1],
+  ['leg_curl_haltere', 'Leg curl allongé à l\'haltère', ['ischios'], [], 10, 15, 1, 0],
 ].map(([id, nom, p, s, min, max, inc, poly]) => ({ id, nom, p, s, min, max, inc, poly: !!poly, repos: poly ? 150 : 90 }));
 const EX = Object.fromEntries(LIB.map(e => [e.id, e]));
 
@@ -100,16 +107,40 @@ function appliquerProfil() {
     else { e.min = b.min; e.max = b.max; e.repos = b.repos; }
   }
 }
+const EQUIP = { halteres: 'Haltères', barre: 'Barre', banc: 'Banc', poulie_haute: 'Poulie haute', poulie_basse: 'Poulie basse', poulie2: 'Double poulie (vis-à-vis)', barre_traction: 'Barre de traction', rack: 'Rack à squat', dips: 'Barres à dips', roue: 'Roue abdo', machine: 'Machines guidées' };
+// matériel nécessaire pour chaque exercice (rien = poids du corps)
+const EQ_EX = {
+  dc_barre: ['barre', 'banc'], dc_halteres: ['halteres', 'banc'], dc_incline_halteres: ['halteres', 'banc'], dc_incline_barre: ['barre', 'banc'], dips: ['dips'], ecarte_poulie: ['poulie2'], ecarte_halteres: ['halteres', 'banc'], ecarte_poulie_haute: ['poulie_haute'],
+  tractions: ['barre_traction'], rowing_barre: ['barre'], rowing_pendlay: ['barre'], tirage_vertical: ['poulie_haute'], tirage_haut_unilateral: ['poulie_haute'], pullover_poulie: ['poulie_haute'], rowing_haltere: ['halteres', 'banc'], tirage_horizontal: ['poulie_basse'],
+  dev_militaire: ['barre'], dev_halteres_assis: ['halteres', 'banc'], elev_laterales: ['halteres'], face_pull: ['poulie_haute'], oiseau: ['halteres'], shrugs: ['halteres'],
+  curl_barre: ['barre'], curl_marteau: ['halteres'], curl_poulie_haute: ['poulie_haute'], ext_triceps_poulie: ['poulie_haute'], ext_triceps_haltere: ['halteres'], barre_front: ['barre', 'banc'],
+  squat: ['barre', 'rack'], goblet_squat: ['halteres'], presse: ['machine'], fentes_bulgares: ['halteres', 'banc'], leg_extension: ['machine'], leg_curl: ['machine'],
+  sdt_roumain: ['barre'], sdt_halteres: ['halteres'], leg_curl_haltere: ['halteres', 'banc'], souleve_terre: ['barre'], hip_thrust: ['barre', 'banc'], mollets_debout: ['machine'], mollets_halteres: ['halteres'],
+  crunch_poulie: ['poulie_haute'], releve_jambes: ['barre_traction'], gainage_roue: ['roue'],
+  chest_press: ['machine'], pec_deck: ['machine'], shoulder_press_machine: ['machine'], tractions_assistees: ['machine'], abducteurs: ['machine'], adducteurs: ['machine'], crunch_machine: ['machine'],
+};
+const aLaMaison = () => db.profil.lieu === 'maison';
+const faisable = (id, maison = aLaMaison()) => !maison || (EQ_EX[id] || (String(id).startsWith('perso_') ? ['machine'] : [])).every(e => (db.profil.equipMaison || []).includes(e));
 const zoneDe = id => Object.entries(ZONES).filter(([z, [, ids]]) => db.profil.zones.includes(z) && ids.includes(id)).map(([, [n]]) => n);
 // Séance adaptée au profil : matériel, niveau, muscles prioritaires
 function planSeance(prog) {
   const P = db.profil, vus = new Set(), ex = [];
   const remp = db.remplacements || {};
-  for (let [id, n] of prog.ex) {
-    if (remp[id] && EX[remp[id]]) id = remp[id];
-    if (P.materiel === 'maison' && SUB_MAISON[id]) id = SUB_MAISON[id];
-    if (vus.has(id) || !EX[id]) continue;
-    vus.add(id);
+  const items = prog.ex.map(([id, n]) => [remp[id] && EX[remp[id]] ? remp[id] : id, n]);
+  items.forEach(([id]) => { if (EX[id] && faisable(id)) vus.add(id); }); // on réserve d'abord ce qui est faisable tel quel
+  const FAM = [['sdt_roumain', 'sdt_halteres', 'souleve_terre'], ['squat', 'goblet_squat', 'presse'], ['dc_barre', 'dc_halteres', 'chest_press', 'pompes'], ['dc_incline_halteres', 'dc_incline_barre'], ['rowing_barre', 'rowing_pendlay', 'rowing_haltere', 'tirage_horizontal'],
+    ['tractions', 'tirage_vertical', 'tirage_haut_unilateral', 'tractions_assistees'], ['dev_militaire', 'dev_halteres_assis', 'shoulder_press_machine'], ['curl_barre', 'curl_marteau', 'curl_poulie_haute'], ['ext_triceps_poulie', 'ext_triceps_haltere', 'barre_front'],
+    ['mollets_debout', 'mollets_halteres'], ['crunch_poulie', 'crunch_machine', 'crunch_sol'], ['leg_curl', 'leg_curl_haltere'], ['ecarte_poulie', 'ecarte_halteres', 'ecarte_poulie_haute', 'pec_deck']];
+  const sig = id => (FAM.findIndex(f => f.includes(id)) + 1) || id; // famille de mouvement
+  for (let [id, n] of items) {
+    if (!EX[id]) continue;
+    if (!faisable(id)) { // remplaçant faisable, en évitant de doubler un mouvement déjà prévu
+      const pris = new Set([...vus].map(sig));
+      const cands = [SUB_MAISON[id], ...alternatives(id, 14).map(e => e.id)].filter(c => c && EX[c] && faisable(c) && !vus.has(c));
+      const sub = cands.find(c => !pris.has(sig(c))) || cands[0];
+      if (!sub) continue;
+      id = sub; vus.add(id);
+    } else if (ex.some(([x]) => x === id)) continue;
     if (P.niveau === 'debutant') n = Math.max(2, n - 1);
     if (P.niveau === 'avance' && EX[id].p.some(m => P.priorites.includes(m))) n += 1;
     ex.push([id, n]);
@@ -118,7 +149,7 @@ function planSeance(prog) {
     let ajouts = 0;
     for (const m of P.priorites) {
       if (ajouts >= 2 || ex.some(([id]) => EX[id].p[0] === m)) continue;
-      const cand = LIB.filter(e => e.p[0] === m && !vus.has(e.id) && (P.materiel !== 'maison' || !SUB_MAISON[e.id])).sort((a, b) => a.poly - b.poly)[0];
+      const cand = LIB.filter(e => e.p[0] === m && !vus.has(e.id) && faisable(e.id)).sort((a, b) => a.poly - b.poly)[0];
       if (cand) { vus.add(cand.id); ex.push([cand.id, 3]); ajouts++; }
     }
   }
@@ -141,7 +172,8 @@ function load() {
   d.spotify = d.spotify || {};
   d.encours = d.encours || null;
   d.ia = d.ia || {};
-  d.profil = Object.assign({ prenom: '', objectif: 'muscle', niveau: 'intermediaire', materiel: 'salle', priorites: [], zones: [], poidsCible: null, ok: false }, d.profil || {});
+  d.profil = Object.assign({ prenom: '', objectif: 'muscle', niveau: 'intermediaire', materiel: 'salle', lieu: null, equipMaison: ['halteres', 'poulie_haute', 'barre', 'banc'], priorites: [], zones: [], poidsCible: null, ok: false }, d.profil || {});
+  if (!d.profil.lieu) d.profil.lieu = d.profil.materiel === 'maison' ? 'maison' : 'salle';
   d.ui = Object.assign({ fond: 'pluie', intensite: 1, sombre: 0.35, pluieSur: false, theme: 'auto' }, d.ui || {});
   if (d.ui.pluie === false && !d.ui.migre) { d.ui.fond = 'calme'; } d.ui.migre = 1;
   d.sante = d.sante || {};
@@ -601,7 +633,7 @@ function contexteIA() {
   const P = db.poids.slice().sort((a, b) => a.d - b.d);
   const jours = r.jours.map(j => ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'][j]).join(', ');
   const Pf = db.profil;
-  let t = `Profil : ${Pf.prenom || 'prénom inconnu'}${Pf.sexe ? ', ' + Pf.sexe : ''}${Pf.age ? ', ' + Pf.age + ' ans' : ''}${Pf.taille ? ', ' + Pf.taille + ' cm' : ''}, objectif « ${OBJECTIFS[Pf.objectif][0]} », niveau ${NIVEAUX[Pf.niveau][0].toLowerCase()}, entraînement ${Pf.materiel === 'maison' ? 'à la maison (haltères, poids du corps)' : 'en salle'}${Pf.priorites.length ? `, muscles prioritaires : ${Pf.priorites.map(m => MUSCLES[m]).join(', ')}` : ''}${Pf.zones.length ? `, zones sensibles : ${Pf.zones.map(z => ZONES[z][0]).join(', ')}` : ''}${Pf.poidsCible ? `, poids visé : ${kg(Pf.poidsCible)} kg` : ''}.
+  let t = `Profil : ${Pf.prenom || 'prénom inconnu'}${Pf.sexe ? ', ' + Pf.sexe : ''}${Pf.age ? ', ' + Pf.age + ' ans' : ''}${Pf.taille ? ', ' + Pf.taille + ' cm' : ''}, objectif « ${OBJECTIFS[Pf.objectif][0]} », niveau ${NIVEAUX[Pf.niveau][0].toLowerCase()}, entraînement ${Pf.lieu === 'maison' ? `aujourd'hui à la maison (matériel : ${Pf.equipMaison.map(e => EQUIP[e].toLowerCase()).join(', ') || 'poids du corps'})` : 'aujourd\'hui en salle'}${Pf.priorites.length ? `, muscles prioritaires : ${Pf.priorites.map(m => MUSCLES[m]).join(', ')}` : ''}${Pf.zones.length ? `, zones sensibles : ${Pf.zones.map(z => ZONES[z][0]).join(', ')}` : ''}${Pf.poidsCible ? `, poids visé : ${kg(Pf.poidsCible)} kg` : ''}.
 `;
   const Rm = Object.entries(db.remplacements || {}).filter(([a, b]) => EX[a] && EX[b]);
   if (Rm.length) t += `Exercices qu'il n'aime pas (ne pas les proposer) : ${Rm.map(([a, b]) => `${EX[a].nom} (remplacé par ${EX[b].nom})`).join(', ')}.
@@ -767,10 +799,12 @@ function vueAccueil() {
   return `<div class="acc">
   <header class="acc-top">${LOGO(36)}${WORDMARK(15)}<span class="sp"></span><button class="avatar" data-a="profil" aria-label="Mon profil">${esc(ini)}</button></header>
   <div class="acc-salut"><div class="hello" style="margin:0">${fmtDate(Date.now())}</div><h1 style="margin:4px 0 0">${salut}${P.prenom ? ' ' + esc(P.prenom) : ''}</h1></div>
+  <div class="seg lieu" style="margin:0">${[['salle', '🏢 Salle'], ['maison', '🏠 Maison']].map(([v, n]) => `<button data-a="lieu" data-v="${v}" class="${(P.lieu || 'salle') === v ? 'on' : ''}">${n}</button>`).join('')}</div>
   <section class="card acc-hero">
     <div class="kicker">${enc ? 'SÉANCE EN COURS' : db.reglages.jours.includes(new Date().getDay()) && !finies().some(x => new Date(x.date).toDateString() === new Date().toDateString()) ? 'AUJOURD\'HUI' : 'PROCHAINE SÉANCE' + prochainCreneauTexte()}</div>
     <div class="acc-titre">${esc(enc ? enc.nom : prog.nom)}</div>
-    <div class="small" style="opacity:.8">${enc ? `${nbSeries(enc)} série(s) validée(s)` : `${prog.ex.length} exercices · ${series} séries · ~${db.reglages.duree} min`}</div>
+    <div class="small" style="opacity:.8">${enc ? `${nbSeries(enc)} série(s) validée(s)` : `${prog.ex.length} exercices · ${series} séries · ~${db.reglages.duree} min · ${P.lieu === 'maison' ? '🏠 maison' : '🏢 salle'}`}</div>
+    ${enc ? '' : `<div class="small" style="opacity:.75;margin-top:6px">${prog.ex.map(([id]) => esc(EX[id].nom)).join(' · ')}</div>`}
     <p class="acc-conseil">${icone(cj.ic, '#ffffff')}<span><b>${esc(cj.titre)}</b> — ${esc(cj.texte)}</span></p>
     <button class="btn acc-go" data-a="${enc ? 'reprendre' : 'demarrer'}">${ICO.play}${enc ? 'Reprendre la séance' : 'Commencer la séance'}</button>
     ${enc ? '' : `<div class="row" style="gap:8px;margin-top:8px"><button class="btn sec" style="min-height:44px;flex:1" data-a="choisirSeance">Autre séance</button><button class="btn sec" style="min-height:44px;flex:1;margin:0" data-a="cible">Séance ciblée</button></div>`}
@@ -865,7 +899,7 @@ function prochainCreneau() {
 // ---------- Séance ----------
 function creerSeance(prog, brut) {
   if (!brut) prog = planSeance(prog);
-  db.encours = { id: uid(), nom: prog.nom, date: Date.now(), ex: [] };
+  db.encours = { id: uid(), nom: prog.nom, date: Date.now(), ex: [], lieu: db.profil.lieu };
   prog.ex.forEach(([id, n]) => ajouterExo(id, n));
   save(); state.tab = 'seance'; render(); window.scrollTo(0, 0);
 }
@@ -1570,6 +1604,13 @@ const TECH = {
   crunch_poulie: ['cable crunch', ['À genoux, corde derrière la tête.', 'Enroule le buste vers les genoux.', 'Les hanches ne bougent pas.']],
   crunch_sol: ['crunch proper form', ['Bas du dos au sol.', 'Décolle les épaules en enroulant.', 'Ne tire pas sur la nuque.']],
   releve_jambes: ['hanging leg raise', ['Suspendu, épaules engagées.', 'Monte les jambes en enroulant le bassin.', 'Pas d\'élan, descente contrôlée.']],
+  pullover_poulie: ['cable straight arm pulldown', ['Face à la poulie haute, bras presque tendus, buste légèrement penché.', 'Descends la barre ou la corde vers les cuisses en gardant les bras fixes.', 'Sens le dos travailler, remonte lentement.']],
+  tirage_haut_unilateral: ['single arm cable lat pulldown', ['À genoux face à la poulie haute, poignée dans une main.', 'Tire le coude vers la hanche en gardant le buste stable.', 'Remonte lentement jusqu\'à l\'étirement du dos.']],
+  curl_poulie_haute: ['high cable curl', ['Face à la poulie haute, bras tendus à hauteur des épaules.', 'Plie les coudes pour amener la poignée vers la tête.', 'Coudes fixes, retour lent.']],
+  ecarte_poulie_haute: ['single arm high to low cable fly', ['Poulie haute, de côté, un pas en avant.', 'Descends le bras en arc vers la hanche opposée, coude légèrement fléchi.', 'Serre le pectoral 1 s, retour lent.']],
+  dc_incline_barre: ['incline barbell bench press', ['Banc incliné à 30°, omoplates serrées.', 'Descends la barre en haut de la poitrine.', 'Pousse en gardant les fesses sur le banc.']],
+  rowing_pendlay: ['pendlay row', ['Barre au sol, buste presque parallèle au sol, dos plat.', 'Tire la barre vers le bas des côtes de façon explosive.', 'Repose la barre au sol à chaque répétition.']],
+  leg_curl_haltere: ['dumbbell lying leg curl', ['Allongé sur le ventre sur le banc, haltère tenu entre les pieds.', 'Ramène les talons vers les fesses sans décoller les hanches.', 'Redescends lentement, charge légère au début.']],
   gainage_roue: ['ab wheel rollout', ['À genoux, abdos serrés, dos arrondi légèrement.', 'Avance la roue sans creuser le dos.', 'Reviens en contractant les abdos.']],
 };
 function idVideo(lien) {
@@ -1584,10 +1625,10 @@ function rechercheYT(ex, court) {
   return 'https://www.youtube.com/results?search_query=' + encodeURIComponent(q) + (court ? '&sp=EgIYAQ%253D%253D' : '');
 }
 function alternatives(id, n = 6) {
-  const ex = EX[id], maison = db.profil.materiel === 'maison', exclus = new Set(Object.keys(db.remplacements || {}));
+  const ex = EX[id], exclus = new Set(Object.keys(db.remplacements || {}));
   if (!ex) return [];
   const ch = (a, b) => a.filter(m => b.includes(m)).length;
-  return LIB.filter(e => e.id !== id && !exclus.has(e.id) && !(maison && SUB_MAISON[e.id]) && e.p.length)
+  return LIB.filter(e => e.id !== id && !exclus.has(e.id) && faisable(e.id) && e.p.length)
     .map(e => ({ e, sc: ch(e.p, ex.p) * 3 + (e.p[0] === ex.p[0] ? 2 : 0) + ch(e.s, ex.s) + ch(e.p, ex.s) * .5 + (e.poly === ex.poly ? 1 : 0) }))
     .filter(x => x.sc >= 4).sort((a, b) => b.sc - a.sc).slice(0, n).map(x => x.e);
 }
@@ -1619,7 +1660,8 @@ function ficheExo(id) {
   ${tech ? `<h2>TECHNIQUE</h2><ol style="margin:0;padding-left:20px">${tech[1].map(t => `<li style="margin:6px 0">${t}</li>`).join('')}</ol>` : ''}
   <h2>MUSCLES</h2><div class="row" style="align-items:center;gap:12px"><div class="bodies" style="width:150px;flex:none">${corpsSVG(true, c, '', false)}${corpsSVG(false, c, '', false)}</div>
   <div class="small"><div><span style="color:${encre()}">●</span> Principaux : ${ex.p.map(m => MUSCLES[m]).join(', ') || '—'}</div>${ex.s.length ? `<div style="margin-top:4px"><span style="color:#9aa3b5">●</span> Secondaires : ${ex.s.map(m => MUSCLES[m]).join(', ')}</div>` : ''}
-  <div class="mute" style="margin-top:8px">${ex.min}–${ex.max} reps · repos ${Math.floor(ex.repos / 60)} min${ex.repos % 60 ? ' ' + ex.repos % 60 : ''}</div></div></div>
+  <div class="mute" style="margin-top:8px">Matériel : ${(EQ_EX[id] || []).map(e => EQUIP[e]).join(', ') || 'poids du corps'}${(EQ_EX[id] || []).length ? (faisable(id, true) ? ' · 🏠 faisable à la maison' : ' · salle uniquement') : ''}</div>
+  <div class="mute" style="margin-top:4px">${ex.min}–${ex.max} reps · repos ${Math.floor(ex.repos / 60)} min${ex.repos % 60 ? ' ' + ex.repos % 60 : ''}</div></div></div>
   <h2>ALTERNATIVES 👎 TU N'AIMES PAS CET EXERCICE ?</h2>${listeAlternatives(id, db.encours ? (i => i < 0 ? null : i)(db.encours.ex.findIndex(e => e.id === id)) : null)}`);
 }
 
@@ -1732,7 +1774,8 @@ function vueReglages() {
   chargerScriptWidget();
   const pf = db.profil;
   return `<div class="hello">Préférences</div><h1>Réglages</h1>
-  <h2>MON PROFIL</h2><div class="card"><div class="row"><div class="sp"><div class="b">${esc(pf.prenom || 'Sans prénom')}</div><div class="small mute">${OBJECTIFS[pf.objectif][2]} ${OBJECTIFS[pf.objectif][0]} · ${NIVEAUX[pf.niveau][0]} · ${pf.materiel === 'maison' ? 'Maison' : 'Salle'}</div>
+  <h2>MON PROFIL</h2><div class="card"><div class="row"><div class="sp"><div class="b">${esc(pf.prenom || 'Sans prénom')}</div><div class="small mute">${OBJECTIFS[pf.objectif][2]} ${OBJECTIFS[pf.objectif][0]} · ${NIVEAUX[pf.niveau][0]} · ${pf.lieu === 'maison' ? 'Maison' : 'Salle'}</div>
+  <div class="small mute">Maison : ${pf.equipMaison.map(e => EQUIP[e].toLowerCase()).join(', ') || 'poids du corps'}</div>
   ${pf.priorites.length ? `<div class="small mute">Priorités : ${pf.priorites.map(m => MUSCLES[m].replace(' (grand dorsal)', '')).join(', ')}</div>` : ''}${pf.zones.length ? `<div class="small mute">Zones sensibles : ${pf.zones.map(z => ZONES[z][0]).join(', ')}</div>` : ''}</div><button class="pill" data-a="profil">Modifier</button></div></div>
   <h2>AMBIANCE</h2><div class="card"><div class="small mute" style="margin-bottom:8px">Apparence</div>
   <div class="seg">${[['auto', 'Automatique'], ['clair', 'Clair'], ['sombre', 'Sombre']].map(([v, n]) => `<button data-a="theme" data-v="${v}" class="${(db.ui.theme || 'auto') === v ? 'on' : ''}">${n}</button>`).join('')}</div><button class="row" style="width:100%;text-align:left" data-a="fond"><span class="apercuFond" style="background:${(SCENES[db.ui.fond].ciel) || 'linear-gradient(135deg,#2a2d35,#15171c)'}"></span><span class="sp"><b>Fond d'écran</b><span class="small mute" style="display:block">${SCENES[db.ui.fond].nom}</span></span><span class="mute">›</span></button></div>
@@ -1807,7 +1850,8 @@ function modalProfil() {
     <div class="row" style="gap:10px"><input type="text" inputmode="numeric" id="pfAge" value="${P.age || ''}" placeholder="Âge"><input type="text" inputmode="numeric" id="pfTaille" value="${P.taille || ''}" placeholder="Taille (cm)"></div>`;
   if (e === 'objectif') corpsHtml = `<div class="big">Ton objectif</div><div class="opts">${Object.entries(OBJECTIFS).map(([v, [t, d, ic]]) => carte('pfSet', 'objectif:' + v, P.objectif === v, t, d, ic)).join('')}</div>`;
   if (e === 'niveau') corpsHtml = `<div class="big">Ton niveau</div><div class="opts">${Object.entries(NIVEAUX).map(([v, [t, d]]) => carte('pfSet', 'niveau:' + v, P.niveau === v, t, d)).join('')}</div>`;
-  if (e === 'materiel') corpsHtml = `<div class="big">Où t'entraînes-tu ?</div><div class="opts">${carte('pfSet', 'materiel:salle', P.materiel === 'salle', 'En salle', 'Barres, machines, poulies', '🏢')}${carte('pfSet', 'materiel:maison', P.materiel === 'maison', 'À la maison', 'Haltères, barre de traction, poids du corps', '🏠')}</div>`;
+  if (e === 'materiel') corpsHtml = `<div class="big">Où t'entraînes-tu ?</div><p class="small mute">Tu pourras changer chaque jour depuis l'accueil.</p><div class="opts">${carte('pfSet', 'lieu:salle', P.lieu === 'salle', 'Surtout en salle', 'Tout le matériel', '🏢')}${carte('pfSet', 'lieu:maison', P.lieu === 'maison', 'Surtout à la maison', 'Avec ton matériel', '🏠')}</div>
+    <p class="small mute" style="margin-top:16px">Ton matériel à la maison :</p><div class="chips">${Object.entries(EQUIP).filter(([k]) => k !== 'machine').map(([k, n]) => `<button class="chip ${P.equipMaison.includes(k) ? 'on' : ''}" data-a="pfTog" data-v="equipMaison:${k}"><i>✓</i>${n}</button>`).join('')}</div>`;
   if (e === 'priorites') corpsHtml = `<div class="big">Tes priorités</div><p class="small mute">Muscles que tu veux développer en priorité (facultatif) : l'app leur ajoute du travail.</p>
     <div class="chips">${M.map(m => `<button class="chip ${P.priorites.includes(m) ? 'on' : ''}" data-a="pfTog" data-v="priorites:${m}"><i>✓</i>${MUSCLES[m].replace(' (grand dorsal)', '')}</button>`).join('')}</div>
     <p class="small mute" style="margin-top:16px">Zones sensibles ou anciennes blessures :</p><div class="chips">${Object.entries(ZONES).map(([z, [n]]) => `<button class="chip ${P.zones.includes(z) ? 'on' : ''}" data-a="pfTog" data-v="zones:${z}"><i>✓</i>${n}</button>`).join('')}</div>`;
@@ -1836,7 +1880,7 @@ function modalExos() {
 }
 function listeExos(q) {
   q = q.toLowerCase();
-  return M.map(m => { const l = LIB.filter(e => e.p[0] === m && e.nom.toLowerCase().includes(q)); return l.length ? `<div class="kicker" style="margin-top:12px">${MUSCLES[m].toUpperCase()}</div>${l.map(e => `<button class="pl" data-a="addExo" data-v="${e.id}" style="padding:10px 0"><div><div>${e.nom}</div><div class="small mute">${[...e.p, ...e.s].map(x => MUSCLES[x]).join(', ')}</div></div></button>`).join('')}` : ''; }).join('');
+  return M.map(m => { const l = LIB.filter(e => e.p[0] === m && e.nom.toLowerCase().includes(q) && faisable(e.id)); return l.length ? `<div class="kicker" style="margin-top:12px">${MUSCLES[m].toUpperCase()}</div>${l.map(e => `<button class="pl" data-a="addExo" data-v="${e.id}" style="padding:10px 0"><div><div>${e.nom}</div><div class="small mute">${[...e.p, ...e.s].map(x => MUSCLES[x]).join(', ')}</div></div></button>`).join('')}` : ''; }).join('');
 }
 
 // ---------- Minuteur de repos ----------
@@ -1945,6 +1989,7 @@ document.addEventListener('click', async ev => {
     }
     case 'profil': state.etape = 0; modalProfil(); break;
     case 'fond': modalFond(); break;
+    case 'lieu': db.profil.lieu = v; save(); render(); toast(v === 'maison' ? 'Séance adaptée à ton matériel de la maison 🏠' : 'Séance en salle 🏢'); break;
     case 'theme': db.ui.theme = v; save(); appliquerTheme(true); break;
     case 'majWidgets': majWidgets(); break;
     case 'recettes': state.recettes = true; state.analyse = false; state.detail = null; render(); window.scrollTo(0, 0); break;
