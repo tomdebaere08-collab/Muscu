@@ -1,6 +1,6 @@
 'use strict';
 {
-const VERSION = '27 (date et heure)';
+const VERSION = '28 (mémoire du coach)';
 // ============================================================
 //  Données de base : muscles, exercices, programmes
 // ============================================================
@@ -222,6 +222,7 @@ function load() {
   if (d.ui.pluie === false && !d.ui.migre) { d.ui.fond = 'calme'; } d.ui.migre = 1;
   d.sante = d.sante || {};
   d.chat = d.chat || { msgs: [], contexte: null };
+  d.coachMem = d.coachMem || [];
   return d;
 }
 function save() { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) { toast('Stockage indisponible'); } }
@@ -688,6 +689,7 @@ function contexteIA() {
   const Rm = Object.entries(db.remplacements || {}).filter(([a, b]) => EX[a] && EX[b]);
   if (Rm.length) t += `Exercices qu'il n'aime pas (ne pas les proposer) : ${Rm.map(([a, b]) => `${EX[a].nom} (remplacé par ${EX[b].nom})`).join(', ')}.
 `;
+  if (db.coachMem.length) t += `Ce que tu as retenu des conversations précédentes (ta mémoire, à utiliser naturellement sans la réciter) :\n${db.coachMem.map(m => '- ' + m.t).join('\n')}\n`;
   t += `Date du jour : ${fmtDate(now, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}.\n`;
   t += `Programme : ${r.n} séances/semaine (${PROGS[r.n].map(p => p.nom).join(', ')}), jours prévus : ${jours}, à ${r.heure}, ${r.duree} min.\n`;
   t += P.length ? `Poids corporel : ${kg(P[P.length - 1].kg)} kg (${P.length > 1 ? `${kg(P[0].kg)} kg le ${fmtDate(P[0].d, { day: 'numeric', month: 'short' })}` : 'une seule mesure'}).\n` : 'Poids corporel : inconnu.\n';
@@ -1789,10 +1791,59 @@ function ficheExo(id) {
   <h2>ALTERNATIVES 👎 TU N'AIMES PAS CET EXERCICE ?</h2>${listeAlternatives(id, db.encours ? (i => i < 0 ? null : i)(db.encours.ex.findIndex(e => e.id === id)) : null)}`);
 }
 
+// ---------- Mémoire du coach (les messages sont effacés, l'essentiel est retenu) ----------
+const Memoire = {
+  enCours: false,
+  async retenir() {
+    const msgs = db.chat.msgs;
+    if (!db.ia.key || !msgs.length || this.enCours) return false;
+    this.enCours = true;
+    try {
+      const A = await chargerSDK(), client = new A({ apiKey: db.ia.key, dangerouslyAllowBrowser: true });
+      const transcription = msgs.map(m => (m.role === 'user' ? 'Utilisateur : ' : 'Coach : ') + texteBloc(m.content)).join('\n\n');
+      const stream = client.beta.messages.stream({
+        model: 'claude-opus-5-5', max_tokens: 4000, betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default',
+        output_config: { effort: 'low', format: { type: 'json_schema', schema: { type: 'object', properties: { memoire: { type: 'array', items: { type: 'string' } } }, required: ['memoire'], additionalProperties: false } } },
+        system: `Tu tiens la mémoire à long terme d'un coach de musculation. À partir de la mémoire actuelle et de la dernière conversation, renvoie la mémoire mise à jour : au plus 20 points très courts (une phrase chacun), en français, à la 2e personne (« Tu… »).
+Garde uniquement ce qui sera utile plus tard : objectifs et motivations, préférences (exercices aimés ou détestés, horaires, style), douleurs ou blessures, contraintes (temps, matériel, travail), habitudes (sommeil, alimentation), ressentis récurrents, conseils importants que le coach a donnés et que l'utilisateur a acceptés.
+N'enregistre pas ce que l'app connaît déjà (séances, charges, poids, programme). Fusionne les doublons, mets à jour ce qui a changé, supprime ce qui est obsolète ou contredit. Si l'utilisateur demande d'oublier quelque chose, retire-le. Ne garde aucune donnée sensible inutile.`,
+        messages: [{ role: 'user', content: `Mémoire actuelle :\n${db.coachMem.map(m => '- ' + m.t).join('\n') || '(vide)'}\n\nDernière conversation :\n${transcription}` }],
+      });
+      const fin = await stream.finalMessage();
+      if (fin.stop_reason === 'refusal') return false;
+      const anciens = new Map(db.coachMem.map(m => [m.t, m.d]));
+      db.coachMem = JSON.parse(texteBloc(fin.content)).memoire.slice(0, 20).map(t => ({ t: String(t).slice(0, 220), d: anciens.get(t) || Date.now() }));
+      save(); return true;
+    } catch (e) { return false; } finally { this.enCours = false; }
+  },
+  // retient puis efface la conversation
+  async effacer(silencieux) {
+    if (!db.chat.msgs.length || IA.busy) return;
+    const ok = await this.retenir();
+    db.chat = { msgs: [], contexte: null }; save();
+    if (state.tab === 'coach') render();
+    if (!silencieux) toast(ok ? 'Messages effacés · le coach a retenu l\'essentiel 🧠' : 'Messages effacés');
+  },
+};
+let quitteLe = 0;
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') quitteLe = Date.now();
+  else if (quitteLe && Date.now() - quitteLe > 10 * 60000 && db.chat.msgs.length && db.coachMem !== undefined && (db.ia.effacer ?? 'quitter') === 'quitter') Memoire.effacer(true);
+});
+function modalMemoire() {
+  const L = db.coachMem;
+  modal(`<div class="row"><div class="sp"><div class="kicker">COACH IA</div><div class="big">🧠 Mémoire du coach</div></div><button class="pill" data-a="fermerModal">Fermer</button></div>
+  <p class="small mute">Les messages sont effacés, mais le coach retient l'essentiel pour mieux te conseiller. Cette mémoire reste sur ton téléphone ; elle n'est envoyée qu'à Anthropic avec tes questions.</p>
+  ${L.length ? `<div class="list">${L.map((m, i) => `<div class="row"><span class="sp">${esc(m.t)}<span class="small mute" style="display:block">${fmtDate(m.d, { day: 'numeric', month: 'short' })}</span></span><button class="pill" style="min-height:32px;padding:4px 10px" data-a="memSuppr" data-v="${i}" aria-label="Oublier">✕</button></div>`).join('')}</div>
+  <button class="btn red" style="margin-top:14px" data-a="memTout">Tout oublier</button>` : '<p class="mute">Rien pour l\'instant. Discute avec le coach : il retiendra tes objectifs, tes préférences et tes contraintes.</p>'}
+  <div class="small mute" style="margin:16px 0 8px">Effacer les messages</div>
+  <div class="seg">${[['quitter', 'En quittant l\'app'], ['manuel', 'Seulement avec 🗑️']].map(([v, n]) => `<button data-a="memMode" data-v="${v}" class="${(db.ia.effacer ?? 'quitter') === v ? 'on' : ''}">${n}</button>`).join('')}</div>`);
+}
+
 // ---------- Coach IA ----------
 const QUESTIONS = ['Crée-moi une séance pour aujourd\'hui', 'Quelles charges pour ma prochaine séance ?', 'Analyse ma semaine', 'Je stagne, que faire ?', 'Comment progresser plus vite ?', 'Combien de protéines par jour ?'];
 function vueCoach() {
-  let h = `<div class="hello">Intelligence artificielle</div><div class="row"><h1 class="sp">Coach IA</h1>${db.chat.msgs.length ? '<button class="pill" data-a="chatReset">Nouvelle conversation</button>' : ''}</div>`;
+  let h = `<div class="hello">Intelligence artificielle</div><div class="row"><h1 class="sp">Coach IA</h1>${db.ia.key ? `<button class="pill" data-a="memoire">🧠 ${db.coachMem.length || ''}</button>` : ''}${db.chat.msgs.length ? '<button class="pill" data-a="chatReset" aria-label="Effacer les messages">🗑️</button>' : ''}</div>`;
   if (!db.ia.key) return h + `<div class="card hero"><div class="kicker">ACTIVER LE COACH</div><p style="margin:6px 0 12px">Pose tes questions sur tes charges, ta progression ou ta récupération. Le coach connaît tout ton historique.</p><button class="btn" data-a="tab" data-v="reglages">Configurer (2 min)</button></div>`;
   const msgs = db.chat.msgs;
   if (!msgs.length && !IA.busy) h += `<div class="card hero"><div class="kicker">TON COACH PERSONNEL</div><p style="margin:6px 0 0">Il voit tes séances, tes charges, ta fatigue musculaire et ton poids. Demande-lui par exemple :</p></div>`;
@@ -2238,7 +2289,11 @@ document.addEventListener('click', async ev => {
     case 'iaBilan': demanderCoach(`Fais mon bilan personnalisé : ce qui progresse, ce qui stagne, mes points faibles par rapport à mon objectif, et 3 actions concrètes pour la semaine prochaine.`); break;
     case 'chatSend': ev.preventDefault(); { const inp = $('#chatIn'); const q = inp.value; inp.value = ''; demanderCoach(q); } break;
     case 'chatQ': demanderCoach(v); break;
-    case 'chatReset': db.chat = { msgs: [], contexte: null }; save(); render(); break;
+    case 'chatReset': Memoire.effacer(); break;
+    case 'memoire': modalMemoire(); break;
+    case 'memSuppr': db.coachMem.splice(+v, 1); save(); modalMemoire(); render(); break;
+    case 'memTout': modalConfirm('Effacer toute la mémoire du coach ?', 'Tout oublier', () => { db.coachMem = []; save(); render(); toast('Mémoire effacée'); }); break;
+    case 'memMode': db.ia.effacer = v; save(); modalMemoire(); break;
     case 'askExo': { const e = db.encours.ex[i], ex = EX[e.id]; demanderCoach(`Pour ${ex.nom} aujourd'hui (séance en cours : ${resume(e) === '—' ? 'rien de validé' : resume(e)}), quelle charge et combien de reps je dois viser ? Explique en 3 lignes.`); break; }
     case 'iaKeySave': { const k = $('#iaKey').value.trim(); if (!/^sk-ant-/.test(k)) { toast('La clé doit commencer par sk-ant-'); break; } db.ia.key = k; save(); render(); toast('Coach IA activé 🤖'); chargerSDK().catch(() => { }); break; }
     case 'iaKeyDel': modalConfirm('Retirer la clé API du téléphone ?', 'Retirer', () => { delete db.ia.key; save(); render(); }); break;
