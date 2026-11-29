@@ -1,6 +1,6 @@
 'use strict';
 {
-const VERSION = '22 (salle / maison)';
+const VERSION = '23 (programmes)';
 // ============================================================
 //  Données de base : muscles, exercices, programmes
 // ============================================================
@@ -66,6 +66,11 @@ const LIB = [
   ['dc_incline_barre', 'Développé incliné à la barre', ['pectoraux', 'epaules'], ['triceps'], 6, 10, 2.5, 1],
   ['rowing_pendlay', 'Rowing barre buste penché (au sol)', ['dos'], ['biceps', 'lombaires'], 6, 10, 2.5, 1],
   ['leg_curl_haltere', 'Leg curl allongé à l\'haltère', ['ischios'], [], 10, 15, 1, 0],
+  ['curl_incline', 'Curl incliné aux haltères', ['biceps'], [], 8, 12, 1, 0],
+  ['curl_concentre', 'Curl concentré', ['biceps'], [], 10, 12, 1, 0],
+  ['releve_jambes_sol', 'Relevé de jambes au sol', ['abdos'], [], 10, 20, 0, 0],
+  ['crunch_bicyclette', 'Crunch bicyclette', ['abdos'], [], 16, 30, 0, 0],
+  ['dc_serre', 'Développé couché prise serrée', ['triceps', 'pectoraux'], ['epaules'], 6, 10, 2.5, 1],
 ].map(([id, nom, p, s, min, max, inc, poly]) => ({ id, nom, p, s, min, max, inc, poly: !!poly, repos: poly ? 150 : 90 }));
 const EX = Object.fromEntries(LIB.map(e => [e.id, e]));
 
@@ -82,7 +87,28 @@ const PROGS = {
     { nom: 'Bas B', ex: [['souleve_terre', 3], ['presse', 3], ['fentes_bulgares', 3], ['hip_thrust', 3], ['mollets_debout', 4], ['releve_jambes', 3]] },
   ],
 };
-const JOURS_DEFAUT = { 3: [1, 3, 5], 4: [1, 2, 4, 5] }; // 0 = dimanche (JS)
+// Séances dédiées à une partie du corps
+const SEANCES_MUSCLE = [
+  { id: 'pecs', nom: 'Pecs', ic: '🫁', m: ['pectoraux'], ex: [['dc_barre', 4], ['dc_incline_halteres', 3], ['dips', 3], ['ecarte_poulie', 3], ['pompes', 2]] },
+  { id: 'dos', nom: 'Dos', ic: '🪽', m: ['dos', 'trapezes'], ex: [['tractions', 4], ['rowing_barre', 4], ['tirage_vertical', 3], ['rowing_haltere', 3], ['pullover_poulie', 3], ['face_pull', 2]] },
+  { id: 'biceps', nom: 'Biceps', ic: '💪', m: ['biceps', 'avantBras'], ex: [['curl_barre', 4], ['curl_incline', 3], ['curl_marteau', 3], ['curl_poulie_haute', 3], ['curl_concentre', 2]] },
+  { id: 'triceps', nom: 'Triceps', ic: '🔱', m: ['triceps'], ex: [['dc_serre', 4], ['barre_front', 3], ['ext_triceps_poulie', 3], ['ext_triceps_haltere', 3], ['dips', 2]] },
+  { id: 'jambes', nom: 'Jambes', ic: '🦵', m: ['quadriceps', 'ischios', 'fessiers', 'mollets'], ex: [['squat', 4], ['sdt_roumain', 3], ['presse', 3], ['fentes_bulgares', 3], ['leg_curl', 3], ['mollets_debout', 4]] },
+  { id: 'epaules', nom: 'Épaules', ic: '🏔️', m: ['epaules', 'trapezes'], ex: [['dev_militaire', 4], ['elev_laterales', 4], ['dev_halteres_assis', 3], ['face_pull', 3], ['oiseau', 3], ['shrugs', 3]] },
+  { id: 'bras', nom: 'Bras complets', ic: '🦾', m: ['biceps', 'triceps', 'avantBras'], ex: [['curl_barre', 3], ['dc_serre', 3], ['curl_incline', 3], ['ext_triceps_poulie', 3], ['curl_marteau', 3], ['ext_triceps_haltere', 3]] },
+  { id: 'fessiers', nom: 'Fessiers', ic: '🍑', m: ['fessiers', 'ischios'], ex: [['hip_thrust', 4], ['fentes_bulgares', 3], ['sdt_roumain', 3], ['abducteurs', 3], ['goblet_squat', 3]] },
+  { id: 'abdos', nom: 'Abdos', ic: '🧱', m: ['abdos', 'lombaires'], ex: [['crunch_poulie', 3], ['releve_jambes', 3], ['gainage_roue', 3], ['crunch_sol', 3]] },
+];
+const seanceMuscle = id => { const x = SEANCES_MUSCLE.find(s => s.id === id); return x && { nom: 'Séance ' + x.nom, ex: x.ex }; };
+PROGS[5] = [
+  { nom: 'Pecs + triceps', ex: [['dc_barre', 4], ['dc_incline_halteres', 3], ['ecarte_poulie', 3], ['dc_serre', 3], ['ext_triceps_poulie', 3]] },
+  { nom: 'Dos + biceps', ex: [['tractions', 4], ['rowing_barre', 4], ['tirage_vertical', 3], ['rowing_haltere', 3], ['curl_barre', 3], ['curl_marteau', 3]] },
+  { nom: 'Jambes', ex: [['squat', 4], ['sdt_roumain', 3], ['presse', 3], ['fentes_bulgares', 3], ['leg_curl', 3], ['mollets_debout', 4]] },
+  { nom: 'Épaules + abdos', ex: [['dev_militaire', 4], ['elev_laterales', 4], ['face_pull', 3], ['oiseau', 3], ['crunch_poulie', 3], ['releve_jambes', 3]] },
+  { nom: 'Bras', ex: [['curl_barre', 3], ['barre_front', 3], ['curl_incline', 3], ['ext_triceps_poulie', 3], ['curl_marteau', 3], ['ext_triceps_haltere', 3]] },
+];
+const JOURS_DEFAUT = { 3: [1, 3, 5], 4: [1, 2, 4, 5], 5: [1, 2, 3, 4, 5] }; // 0 = dimanche (JS)
+const NOM_PROG = { 3: 'Full body 3×/semaine : chaque muscle est travaillé 3 fois. Idéal pour progresser vite avec un emploi du temps chargé.', 4: 'Haut / Bas 4×/semaine : plus de volume par séance, chaque muscle est travaillé 2 fois par semaine.', 5: 'Split 5 jours : un groupe musculaire par séance (pecs, dos, jambes, épaules, bras), beaucoup de volume sur chaque muscle.' };
 
 // ============================================================
 //  Personnalisation (profil → fourchettes de reps, séries, exercices)
@@ -115,7 +141,7 @@ const EQ_EX = {
   dev_militaire: ['barre'], dev_halteres_assis: ['halteres', 'banc'], elev_laterales: ['halteres'], face_pull: ['poulie_haute'], oiseau: ['halteres'], shrugs: ['halteres'],
   curl_barre: ['barre'], curl_marteau: ['halteres'], curl_poulie_haute: ['poulie_haute'], ext_triceps_poulie: ['poulie_haute'], ext_triceps_haltere: ['halteres'], barre_front: ['barre', 'banc'],
   squat: ['barre', 'rack'], goblet_squat: ['halteres'], presse: ['machine'], fentes_bulgares: ['halteres', 'banc'], leg_extension: ['machine'], leg_curl: ['machine'],
-  sdt_roumain: ['barre'], sdt_halteres: ['halteres'], leg_curl_haltere: ['halteres', 'banc'], souleve_terre: ['barre'], hip_thrust: ['barre', 'banc'], mollets_debout: ['machine'], mollets_halteres: ['halteres'],
+  sdt_roumain: ['barre'], sdt_halteres: ['halteres'], leg_curl_haltere: ['halteres', 'banc'], curl_incline: ['halteres', 'banc'], curl_concentre: ['halteres'], dc_serre: ['barre', 'banc'], souleve_terre: ['barre'], hip_thrust: ['barre', 'banc'], mollets_debout: ['machine'], mollets_halteres: ['halteres'],
   crunch_poulie: ['poulie_haute'], releve_jambes: ['barre_traction'], gainage_roue: ['roue'],
   chest_press: ['machine'], pec_deck: ['machine'], shoulder_press_machine: ['machine'], tractions_assistees: ['machine'], abducteurs: ['machine'], adducteurs: ['machine'], crunch_machine: ['machine'],
 };
@@ -137,7 +163,8 @@ function planSeance(prog) {
     if (!faisable(id)) { // remplaçant faisable, en évitant de doubler un mouvement déjà prévu
       const pris = new Set([...vus].map(sig));
       const cands = [SUB_MAISON[id], ...alternatives(id, 14).map(e => e.id)].filter(c => c && EX[c] && faisable(c) && !vus.has(c));
-      const sub = cands.find(c => !pris.has(sig(c))) || cands[0];
+      const p0 = EX[id].p[0], meme = c => EX[c].p[0] === p0;
+      const sub = cands.find(c => meme(c) && !pris.has(sig(c))) || cands.find(meme) || cands.find(c => !pris.has(sig(c))) || cands[0];
       if (!sub) continue;
       id = sub; vus.add(id);
     } else if (ex.some(([x]) => x === id)) continue;
@@ -750,6 +777,7 @@ function render() {
   else if (state.detail) app.innerHTML = vueDetail();
   else if (state.analyse) app.innerHTML = vueAnalyse();
   else if (state.recettes) app.innerHTML = vueRecettes();
+  else if (state.programmes) app.innerHTML = vueProgrammes();
   else app.innerHTML = ({ accueil: vueAccueil, apercu: vueApercu, corps: vueCorps, coach: vueCoach, musique: vueMusique, progres: vueProgres, reglages: vueReglages }[state.tab] || vueApercu)();
   $('#nav').innerHTML = TABS.map(([id, l, p]) => `<button data-a="tab" data-v="${id}" class="${state.tab === id || (id === 'accueil' && (state.tab === 'apercu' || state.tab === 'seance')) ? 'on' : ''}"><svg viewBox="0 0 24 24">${p}</svg>${l}</button>`).join('');
   renderMini(); renderRepos();
@@ -819,6 +847,7 @@ function vueAccueil() {
     ${tuile('analyse', '', '🧭', 'Mon analyse', 'Situation et plan d\'action')}
     ${tuile('tab', 'coach', '🤖', 'Coach IA', db.ia.key ? 'Pose ta question' : 'À activer')}
     ${tuile('recettes', '', '🥗', 'Recettes', `Menu du jour · ~${besoinsJour().kcal.toLocaleString('fr-FR')} kcal`)}
+    ${tuile('programmes', '', '📚', 'Programmes', 'Dos, pecs, bras, jambes…')}
     ${tuile('tab', 'corps', '🫀', 'Mes muscles', 'Récupération et volume')}
     ${tuile('tab', 'musique', '🎵', pi ? esc(pi.titre) : 'Musique', pi ? esc(pi.artiste) : (SP.connecte() ? 'Spotify connecté' : 'Connecter Spotify'))}
   </section>
@@ -898,6 +927,7 @@ function prochainCreneau() {
 
 // ---------- Séance ----------
 function creerSeance(prog, brut) {
+  if (db.encours) { state.tab = 'seance'; render(); toast('Une séance est déjà en cours : termine-la d\'abord'); return; }
   if (!brut) prog = planSeance(prog);
   db.encours = { id: uid(), nom: prog.nom, date: Date.now(), ex: [], lieu: db.profil.lieu };
   prog.ex.forEach(([id, n]) => ajouterExo(id, n));
@@ -1438,6 +1468,55 @@ function modalRecette(id) {
   <div class="row" style="gap:8px;margin-top:16px"><button class="btn sec" style="flex:1" data-a="favRecette" data-v="${id}">${fav ? '⭐ Favori' : '☆ Ajouter aux favoris'}</button><button class="btn" style="flex:1;margin:0" data-a="choisirRecette" data-v="${id}">Mettre au menu</button></div>`);
 }
 
+// ---------- Programmes ----------
+function vueProgrammes() {
+  const r = db.reglages, fa = fatigue();
+  const carte = x => {
+    const plan = planSeance({ nom: x.nom, ex: x.ex }), series = plan.ex.reduce((a, e) => a + e[1], 0);
+    const etat = x.m.map(m => statut(fa[m] || 0)), pire = etat.includes('fatigue') ? 'fatigue' : etat.includes('recup') ? 'recup' : 'pret';
+    return `<button class="tuile2" data-a="voirProgMuscle" data-v="${x.id}"><span class="ti">${x.ic}</span><b>${x.nom}</b><span class="small mute">${plan.ex.length} exos · ${series} séries</span><span class="small" style="margin-top:4px;color:${pire === 'pret' ? 'var(--ok)' : STATUTS[pire][1]}">● ${pire === 'pret' ? 'Prêt' : STATUTS[pire][0]}</span></button>`;
+  };
+  return `<div class="topbar"><button class="pill" data-a="fermerProgrammes">‹ Retour</button><b class="sp" style="text-align:center">Programmes</b><span style="width:70px"></span></div>
+  <h2>TON PROGRAMME DE LA SEMAINE</h2><div class="card"><div class="seg">${[[3, 'Full body ×3'], [4, 'Haut/Bas ×4'], [5, 'Split ×5']].map(([n, l]) => `<button data-a="prog" data-v="${n}" class="${r.n === n ? 'on' : ''}">${l}</button>`).join('')}</div>
+  <p class="small mute" style="margin-top:0">${NOM_PROG[r.n]}</p>
+  <div class="list">${PROGS[r.n].map(planSeance).map(p => `<div class="row"><span class="sp"><b>${esc(p.nom)}</b><span class="small mute" style="display:block">${p.ex.map(([id]) => esc(EX[id].nom)).join(' · ')}</span></span></div>`).join('')}</div></div>
+  <h2>SÉANCES PAR PARTIE DU CORPS ${aLaMaison() ? '· 🏠 MAISON' : '· 🏢 SALLE'}</h2>
+  <p class="small mute" style="margin-top:-4px">Lance une séance dédiée quand tu veux, en plus ou à la place de ton programme. Elle s'adapte à ton matériel ${aLaMaison() ? 'de la maison' : 'de la salle'}.</p>
+  <div class="acc-grille">${SEANCES_MUSCLE.map(carte).join('')}</div>`;
+}
+function modalProgMuscle(id) {
+  const x = SEANCES_MUSCLE.find(s => s.id === id), plan = planSeance({ nom: x.nom, ex: x.ex }), c = {};
+  x.m.forEach(m => c[m] = encre());
+  modal(`<div class="row"><div class="sp"><div class="kicker">SÉANCE ${aLaMaison() ? '🏠 MAISON' : '🏢 SALLE'}</div><div class="big">${x.ic} ${x.nom}</div></div><button class="pill" data-a="fermerModal">Fermer</button></div>
+  <div class="bodies" style="max-width:220px;margin:10px auto">${corpsSVG(true, c, '', false)}${corpsSVG(false, c, '', false)}</div>
+  <div class="list">${plan.ex.map(([e, n]) => { const sg = suggestion(EX[e]); return `<div class="row"><button class="sp exo-lien" data-a="fiche" data-v="${e}"><b>${esc(EX[e].nom)}</b> <span class="mute">ⓘ</span><span class="small mute" style="display:block">${n} × ${EX[e].min}–${EX[e].max} reps${sg.p ? ' · ' + kg(sg.p) + ' kg conseillés' : ''}</span></button></div>`; }).join('')}</div>
+  <button class="btn" style="margin-top:14px" data-a="lancerProgMuscle" data-v="${id}">${ICO.play}Commencer la séance ${esc(x.nom.toLowerCase())}</button>`);
+}
+
+// ---------- Séance proposée par le coach → séance de l'app ----------
+async function seanceDepuisCoach(texte) {
+  const A = await chargerSDK(), client = new A({ apiKey: db.ia.key, dangerouslyAllowBrowser: true });
+  const ids = LIB.filter(e => faisable(e.id)).map(e => e.id);
+  const exo = { type: 'object', properties: { exercice_id: { type: 'string', enum: ids }, series: { type: 'integer' }, reps: { type: 'integer' }, poids: { type: 'number' }, note: { type: 'string' } }, required: ['exercice_id', 'series', 'reps', 'poids', 'note'], additionalProperties: false };
+  const stream = client.beta.messages.stream({
+    model: 'claude-opus-5-5', max_tokens: 8000, betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default',
+    output_config: { effort: 'low', format: { type: 'json_schema', schema: { type: 'object', properties: { nom: { type: 'string' }, exercices: { type: 'array', items: exo } }, required: ['nom', 'exercices'], additionalProperties: false } } },
+    system: `Tu convertis une séance de musculation proposée par un coach en séance structurée pour l'app. Garde les exercices, séries, répétitions et charges proposés. Associe chaque exercice à l'identifiant le plus proche de cette liste (uniquement faisable avec le matériel du jour) : ${LIB.filter(e => faisable(e.id)).map(e => e.id + ' = ' + e.nom).join(' ; ')}. Si une charge n'est pas donnée, mets 0. « note » : le conseil technique en une courte phrase, ou une chaîne vide. « nom » : un nom court pour la séance.`,
+    messages: [{ role: 'user', content: texte }],
+  });
+  const fin = await stream.finalMessage();
+  if (fin.stop_reason === 'refusal') return null;
+  const j = JSON.parse(texteBloc(fin.content));
+  j.exercices = j.exercices.filter(e => EX[e.exercice_id] && e.series > 0).slice(0, 10);
+  return j.exercices.length ? j : null;
+}
+function modalSeanceCoach(j) {
+  state.seanceCoach = j;
+  modal(`<div class="row"><div class="sp"><div class="kicker">SÉANCE DU COACH ${aLaMaison() ? '· 🏠' : '· 🏢'}</div><div class="big">${esc(j.nom)}</div></div><button class="pill" data-a="fermerModal">Fermer</button></div>
+  <div class="list" style="margin-top:8px">${j.exercices.map(e => `<div><button class="exo-lien" data-a="fiche" data-v="${e.exercice_id}"><b>${esc(EX[e.exercice_id].nom)}</b> <span class="mute">ⓘ</span></button><div class="small mute">${e.series} × ${e.reps} reps${e.poids ? ' · ' + kg(e.poids) + ' kg' : ''}</div>${e.note ? `<div class="small" style="margin-top:2px">💡 ${esc(e.note)}</div>` : ''}</div>`).join('')}</div>
+  <button class="btn" style="margin-top:14px" data-a="lancerSeanceCoach">${ICO.play}Commencer cette séance</button>`);
+}
+
 // ---------- Mon analyse complète (calculée sur l'appareil) ----------
 const mediane = a => { const b = a.slice().sort((x, y) => x - y), m = b.length >> 1; return b.length ? (b.length % 2 ? b[m] : (b[m - 1] + b[m]) / 2) : null; };
 function zoneGras(g, sexe) {
@@ -1611,6 +1690,11 @@ const TECH = {
   dc_incline_barre: ['incline barbell bench press', ['Banc incliné à 30°, omoplates serrées.', 'Descends la barre en haut de la poitrine.', 'Pousse en gardant les fesses sur le banc.']],
   rowing_pendlay: ['pendlay row', ['Barre au sol, buste presque parallèle au sol, dos plat.', 'Tire la barre vers le bas des côtes de façon explosive.', 'Repose la barre au sol à chaque répétition.']],
   leg_curl_haltere: ['dumbbell lying leg curl', ['Allongé sur le ventre sur le banc, haltère tenu entre les pieds.', 'Ramène les talons vers les fesses sans décoller les hanches.', 'Redescends lentement, charge légère au début.']],
+  curl_incline: ['incline dumbbell curl', ['Assis sur un banc incliné à 45°, bras pendants derrière le buste.', 'Monte les haltères sans avancer les coudes.', 'Descends lentement jusqu\'à l\'étirement complet.']],
+  curl_concentre: ['concentration curl', ['Assis, coude calé contre l\'intérieur de la cuisse.', 'Monte l\'haltère vers l\'épaule en serrant le biceps.', 'Descente lente, bras presque tendu.']],
+  releve_jambes_sol: ['lying leg raise', ['Allongé sur le dos, mains sous les fesses, bas du dos plaqué au sol.', 'Monte les jambes tendues à la verticale.', 'Redescends lentement sans toucher le sol.']],
+  crunch_bicyclette: ['bicycle crunch', ['Allongé, mains derrière la tête, jambes levées.', 'Amène le coude vers le genou opposé en tendant l\'autre jambe.', 'Alterne lentement les côtés, sans tirer sur la nuque.']],
+  dc_serre: ['close grip bench press', ['Mains écartées de la largeur des épaules, pas plus serré.', 'Coudes près du corps en descendant au bas des pecs.', 'Pousse en verrouillant avec les triceps.']],
   gainage_roue: ['ab wheel rollout', ['À genoux, abdos serrés, dos arrondi légèrement.', 'Avance la roue sans creuser le dos.', 'Reviens en contractant les abdos.']],
 };
 function idVideo(lien) {
@@ -1666,13 +1750,13 @@ function ficheExo(id) {
 }
 
 // ---------- Coach IA ----------
-const QUESTIONS = ['Quelles charges pour ma prochaine séance ?', 'Analyse ma semaine', 'Je stagne, que faire ?', 'Comment progresser plus vite ?', 'Combien de protéines par jour ?'];
+const QUESTIONS = ['Crée-moi une séance pour aujourd\'hui', 'Quelles charges pour ma prochaine séance ?', 'Analyse ma semaine', 'Je stagne, que faire ?', 'Comment progresser plus vite ?', 'Combien de protéines par jour ?'];
 function vueCoach() {
   let h = `<div class="hello">Intelligence artificielle</div><div class="row"><h1 class="sp">Coach IA</h1>${db.chat.msgs.length ? '<button class="pill" data-a="chatReset">Nouvelle conversation</button>' : ''}</div>`;
   if (!db.ia.key) return h + `<div class="card hero"><div class="kicker">ACTIVER LE COACH</div><p style="margin:6px 0 12px">Pose tes questions sur tes charges, ta progression ou ta récupération. Le coach connaît tout ton historique.</p><button class="btn" data-a="tab" data-v="reglages">Configurer (2 min)</button></div>`;
   const msgs = db.chat.msgs;
   if (!msgs.length && !IA.busy) h += `<div class="card hero"><div class="kicker">TON COACH PERSONNEL</div><p style="margin:6px 0 0">Il voit tes séances, tes charges, ta fatigue musculaire et ton poids. Demande-lui par exemple :</p></div>`;
-  h += '<div class="chat">' + msgs.map(m => m.role === 'user' ? `<div class="bul moi">${esc(m.content)}</div>` : `<div class="bul ia">${mdLite(texteBloc(m.content))}</div>`).join('');
+  h += '<div class="chat">' + msgs.map((m, i) => m.role === 'user' ? `<div class="bul moi">${esc(m.content)}</div>` : `<div class="bul ia">${mdLite(texteBloc(m.content))}${/(\d+\s*[x×]\s*\d+)|séries?|reps|répétitions/i.test(texteBloc(m.content)) ? `<button class="pill" style="margin-top:10px;font-size:13px" data-a="iaVersSeance" data-v="${i}">🏋️ Lancer cette séance</button>` : ''}</div>`).join('');
   if (IA.busy) h += `<div class="bul ia" id="bulleLive">${IA.texte ? mdLite(IA.texte) : '<span class="dots"><i></i><i></i><i></i></span>'}</div>`;
   h += '</div>';
   if (!IA.busy) h += `<div class="chips" style="margin:6px 0 12px">${QUESTIONS.map(q => `<button class="chip" style="padding:8px 12px" data-a="chatQ" data-v="${esc(q)}">${esc(q)}</button>`).join('')}</div>`;
@@ -1779,8 +1863,8 @@ function vueReglages() {
   ${pf.priorites.length ? `<div class="small mute">Priorités : ${pf.priorites.map(m => MUSCLES[m].replace(' (grand dorsal)', '')).join(', ')}</div>` : ''}${pf.zones.length ? `<div class="small mute">Zones sensibles : ${pf.zones.map(z => ZONES[z][0]).join(', ')}</div>` : ''}</div><button class="pill" data-a="profil">Modifier</button></div></div>
   <h2>AMBIANCE</h2><div class="card"><div class="small mute" style="margin-bottom:8px">Apparence</div>
   <div class="seg">${[['auto', 'Automatique'], ['clair', 'Clair'], ['sombre', 'Sombre']].map(([v, n]) => `<button data-a="theme" data-v="${v}" class="${(db.ui.theme || 'auto') === v ? 'on' : ''}">${n}</button>`).join('')}</div><button class="row" style="width:100%;text-align:left" data-a="fond"><span class="apercuFond" style="background:${(SCENES[db.ui.fond].ciel) || 'linear-gradient(135deg,#2a2d35,#15171c)'}"></span><span class="sp"><b>Fond d'écran</b><span class="small mute" style="display:block">${SCENES[db.ui.fond].nom}</span></span><span class="mute">›</span></button></div>
-  <h2>PROGRAMME</h2><div class="card"><div class="seg"><button data-a="prog" data-v="3" class="${r.n === 3 ? 'on' : ''}">3 séances</button><button data-a="prog" data-v="4" class="${r.n === 4 ? 'on' : ''}">4 séances</button></div>
-  <p class="small mute" style="margin-top:0">${r.n === 3 ? 'Full body 3×/semaine : chaque muscle est travaillé 3 fois. Idéal pour progresser vite avec un emploi du temps chargé.' : 'Haut / Bas 4×/semaine : plus de volume par séance, chaque muscle est travaillé 2 fois par semaine.'}</p>
+  <h2>PROGRAMME</h2><div class="card"><div class="seg">${[[3, 'Full body ×3'], [4, 'Haut/Bas ×4'], [5, 'Split ×5']].map(([n, l]) => `<button data-a="prog" data-v="${n}" class="${r.n === n ? 'on' : ''}">${l}</button>`).join('')}</div>
+  <p class="small mute" style="margin-top:0">${NOM_PROG[r.n]}</p>
   ${PROGS[r.n].map(planSeance).map(p => `<details><summary>${p.nom}</summary><div class="list small">${p.ex.map(([id, n]) => `<div class="row"><button class="sp exo-lien" data-a="fiche" data-v="${id}">${esc(EX[id].nom)} <span class="mute">⇄</span></button><span class="mute">${n} × ${EX[id].min}–${EX[id].max}</span></div>`).join('')}</div></details>`).join('')}</div>
   ${Object.keys(db.remplacements || {}).length ? `<h2>EXERCICES REMPLACÉS</h2><div class="card list">${Object.entries(db.remplacements).filter(([a, b]) => EX[a] && EX[b]).map(([a, b]) => `<div class="row"><span class="sp"><s class="mute">${esc(EX[a].nom)}</s> → <b>${esc(EX[b].nom)}</b></span><button class="pill" style="font-size:13px" data-a="rempAnnuler" data-v="${a}">Rétablir</button></div>`).join('')}</div>` : ''}
   <h2>JOURS ET HORAIRE</h2><div class="card"><div class="row" style="justify-content:space-between">${[1, 2, 3, 4, 5, 6, 0].map((j, k) => `<button class="pill ${r.jours.includes(j) ? 'on' : ''}" style="width:40px;padding:0;height:40px" data-a="jour" data-v="${j}">${'LMMJVSD'[k]}</button>`).join('')}</div>
@@ -1855,7 +1939,7 @@ function modalProfil() {
   if (e === 'priorites') corpsHtml = `<div class="big">Tes priorités</div><p class="small mute">Muscles que tu veux développer en priorité (facultatif) : l'app leur ajoute du travail.</p>
     <div class="chips">${M.map(m => `<button class="chip ${P.priorites.includes(m) ? 'on' : ''}" data-a="pfTog" data-v="priorites:${m}"><i>✓</i>${MUSCLES[m].replace(' (grand dorsal)', '')}</button>`).join('')}</div>
     <p class="small mute" style="margin-top:16px">Zones sensibles ou anciennes blessures :</p><div class="chips">${Object.entries(ZONES).map(([z, [n]]) => `<button class="chip ${P.zones.includes(z) ? 'on' : ''}" data-a="pfTog" data-v="zones:${z}"><i>✓</i>${n}</button>`).join('')}</div>`;
-  if (e === 'rythme') corpsHtml = `<div class="big">Ton rythme</div><div class="opts">${carte('pfN', '3', db.reglages.n === 3, '3 séances / semaine', 'Full body : chaque muscle 3 fois', '3️⃣')}${carte('pfN', '4', db.reglages.n === 4, '4 séances / semaine', 'Haut / Bas : plus de volume', '4️⃣')}</div>
+  if (e === 'rythme') corpsHtml = `<div class="big">Ton rythme</div><div class="opts">${carte('pfN', '3', db.reglages.n === 3, '3 séances / semaine', 'Full body : chaque muscle 3 fois', '3️⃣')}${carte('pfN', '4', db.reglages.n === 4, '4 séances / semaine', 'Haut / Bas : plus de volume', '4️⃣')}${carte('pfN', '5', db.reglages.n === 5, '5 séances / semaine', 'Split : un muscle par jour', '5️⃣')}</div>
     <label class="small mute" for="pfCible" style="display:block;margin-top:14px">Poids visé (facultatif, kg)</label><input type="text" inputmode="decimal" id="pfCible" value="${P.poidsCible ? kg(P.poidsCible) : ''}" placeholder="ex. 78" style="margin-top:6px">`;
   modal(`<div class="row"><div class="steps sp">${ETAPES.map((_, i) => `<i class="${i <= k ? 'on' : ''}"></i>`).join('')}</div>${P.ok ? '<button class="pill" data-a="fermerModal">Fermer</button>' : ''}</div>
   <div style="margin-top:14px">${corpsHtml}</div>
@@ -1910,7 +1994,7 @@ document.addEventListener('click', async ev => {
   if (a === 'fermerModal' && ev.target !== t && t.classList.contains('modal')) return; // clic dans la feuille
   if (a === 'fermerModal' && t.classList.contains('modal') && !db.profil.ok) return;
   switch (a) {
-    case 'tab': state.detail = null; state.analyse = false; state.recettes = false; state.tab = v; render(); window.scrollTo(0, 0); break;
+    case 'tab': state.detail = null; state.analyse = false; state.recettes = false; state.programmes = false; state.tab = v; render(); window.scrollTo(0, 0); break;
     case 'demarrer': creerSeance(prochaine()); break;
     case 'reprendre': state.tab = 'seance'; render(); break;
     case 'choisirSeance': modal(`<b>Choisir une séance</b>${PROGS[db.reglages.n].map((p, k) => `<button class="btn sec" style="margin-top:10px" data-a="startProg" data-v="${k}">${p.nom}</button>`).join('')}<button class="btn" style="margin-top:10px" data-a="startVide">Séance libre</button>`); break;
@@ -1992,6 +2076,25 @@ document.addEventListener('click', async ev => {
     case 'lieu': db.profil.lieu = v; save(); render(); toast(v === 'maison' ? 'Séance adaptée à ton matériel de la maison 🏠' : 'Séance en salle 🏢'); break;
     case 'theme': db.ui.theme = v; save(); appliquerTheme(true); break;
     case 'majWidgets': majWidgets(); break;
+    case 'programmes': state.programmes = true; state.recettes = false; state.analyse = false; state.detail = null; render(); window.scrollTo(0, 0); break;
+    case 'fermerProgrammes': state.programmes = false; render(); window.scrollTo(0, 0); break;
+    case 'voirProgMuscle': modalProgMuscle(v); break;
+    case 'lancerProgMuscle': fermerModal(); state.programmes = false; creerSeance(seanceMuscle(v)); break;
+    case 'iaVersSeance': {
+      const txt = texteBloc(db.chat.msgs[+v].content);
+      modal('<div style="text-align:center;padding:30px 0"><span class="dots"><i></i><i></i><i></i></span><p class="mute">Le coach prépare ta séance…</p></div>');
+      seanceDepuisCoach(txt).then(j => { if (j) modalSeanceCoach(j); else { fermerModal(); toast('Aucune séance trouvée dans ce message'); } })
+        .catch(() => { fermerModal(); toast('Impossible de créer la séance, réessaie'); });
+      break;
+    }
+    case 'lancerSeanceCoach': {
+      const j = state.seanceCoach; if (!j) break;
+      if (db.encours) { toast('Termine ou abandonne d\'abord la séance en cours'); break; }
+      fermerModal(); state.tab = 'seance';
+      creerSeance({ nom: j.nom, ex: j.exercices.map(e => [e.exercice_id, e.series]) }, true);
+      j.exercices.forEach((e, k) => { const x = db.encours.ex[k]; if (x) x.sets.forEach(st => { st.r = e.reps; if (e.poids > 0) st.p = e.poids; }); });
+      save(); render(); toast('Séance du coach lancée 💪'); break;
+    }
     case 'recettes': state.recettes = true; state.analyse = false; state.detail = null; render(); window.scrollTo(0, 0); break;
     case 'fermerRecettes': state.recettes = false; render(); window.scrollTo(0, 0); break;
     case 'recette': modalRecette(v); break;
