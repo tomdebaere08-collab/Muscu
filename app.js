@@ -1,6 +1,6 @@
 'use strict';
 {
-const VERSION = '20 (clair / sombre)';
+const VERSION = '21 (recettes)';
 // ============================================================
 //  Données de base : muscles, exercices, programmes
 // ============================================================
@@ -717,6 +717,7 @@ function render() {
   if (db.encours && state.tab === 'seance') app.innerHTML = vueSeance();
   else if (state.detail) app.innerHTML = vueDetail();
   else if (state.analyse) app.innerHTML = vueAnalyse();
+  else if (state.recettes) app.innerHTML = vueRecettes();
   else app.innerHTML = ({ accueil: vueAccueil, apercu: vueApercu, corps: vueCorps, coach: vueCoach, musique: vueMusique, progres: vueProgres, reglages: vueReglages }[state.tab] || vueApercu)();
   $('#nav').innerHTML = TABS.map(([id, l, p]) => `<button data-a="tab" data-v="${id}" class="${state.tab === id || (id === 'accueil' && (state.tab === 'apercu' || state.tab === 'seance')) ? 'on' : ''}"><svg viewBox="0 0 24 24">${p}</svg>${l}</button>`).join('');
   renderMini(); renderRepos();
@@ -783,6 +784,8 @@ function vueAccueil() {
     ${tuile('tab', 'apercu', '📊', 'Mon suivi', 'Semaine, récupération, conseils')}
     ${tuile('analyse', '', '🧭', 'Mon analyse', 'Situation et plan d\'action')}
     ${tuile('tab', 'coach', '🤖', 'Coach IA', db.ia.key ? 'Pose ta question' : 'À activer')}
+    ${tuile('recettes', '', '🥗', 'Recettes', `Menu du jour · ~${besoinsJour().kcal.toLocaleString('fr-FR')} kcal`)}
+    ${tuile('tab', 'corps', '🫀', 'Mes muscles', 'Récupération et volume')}
     ${tuile('tab', 'musique', '🎵', pi ? esc(pi.titre) : 'Musique', pi ? esc(pi.artiste) : (SP.connecte() ? 'Spotify connecté' : 'Connecter Spotify'))}
   </section>
   <p class="acc-cit">« ${cit} »</p></div>`;
@@ -1275,6 +1278,132 @@ function modalCompo(mode) {
   <button class="btn sec" style="margin-top:8px;min-height:44px" data-a="compoTexte">Importer le texte</button></div>`);
 }
 
+// ---------- Recettes adaptées à l'objectif ----------
+// [quantité, unité, ingrédient] — macros pour la portion de base
+const RECETTES = [
+  { id: 'porridge', t: 'petitdej', nom: 'Porridge protéiné banane-cacahuète', ic: '🥣', min: 8, tags: ['végé'], k: 600, p: 31, g: 81, l: 16,
+    ing: [[60, 'g', "flocons d'avoine"], [250, 'ml', 'lait demi-écrémé'], [1, '', 'banane'], [15, 'g', 'beurre de cacahuète'], [100, 'g', 'skyr nature'], [null, '', 'cannelle']],
+    et: ["Fais chauffer les flocons et le lait 3–4 min à feu doux (ou 2 min au micro-ondes) en remuant.", 'Hors du feu, incorpore le skyr pour une texture crémeuse.', 'Ajoute la banane en rondelles, le beurre de cacahuète et la cannelle.'] },
+  { id: 'omelette_avocat', t: 'petitdej', nom: 'Omelette, pain complet et avocat', ic: '🍳', min: 10, tags: ['végé', 'salé'], k: 480, p: 25, g: 30, l: 28,
+    ing: [[3, '', 'œufs'], [60, 'g', 'pain complet'], [70, 'g', 'avocat (½)'], [null, '', 'tomates cerises, sel, poivre']],
+    et: ['Bats les œufs avec sel et poivre, cuis-les 2–3 min à la poêle antiadhésive.', "Toaste le pain et écrase l'avocat dessus.", "Sers avec l'omelette et les tomates."] },
+  { id: 'pancakes', t: 'petitdej', nom: 'Pancakes protéinés aux fruits rouges', ic: '🥞', min: 15, tags: ['végé', 'sucré'], k: 435, p: 30, g: 60, l: 8,
+    ing: [[50, 'g', "flocons d'avoine mixés"], [1, '', 'œuf'], [2, '', "blancs d'œuf"], [100, 'g', 'fromage blanc 0 %'], [0.5, '', 'banane'], [80, 'g', 'fruits rouges'], [null, '', 'levure chimique (1 pincée)']],
+    et: ['Mixe flocons, œuf, blancs, fromage blanc, banane et levure.', 'Verse de petites louches dans une poêle chaude légèrement huilée, 1–2 min par face.', 'Sers avec les fruits rouges.'] },
+  { id: 'bowl_skyr', t: 'petitdej', nom: 'Bowl skyr, granola et fruits', ic: '🫐', min: 3, tags: ['végé', 'rapide', 'sucré'], k: 435, p: 27, g: 53, l: 12,
+    ing: [[200, 'g', 'skyr nature'], [40, 'g', 'granola'], [100, 'g', 'fruits rouges'], [10, 'g', 'miel'], [10, 'g', 'amandes']],
+    et: ['Verse le skyr dans un bol.', 'Ajoute granola, fruits, amandes concassées et un filet de miel.'] },
+  { id: 'tartines_saumon', t: 'petitdej', nom: 'Tartines œufs brouillés et saumon fumé', ic: '🥪', min: 10, tags: ['salé'], k: 450, p: 31, g: 34, l: 21,
+    ing: [[70, 'g', 'pain complet'], [2, '', 'œufs'], [50, 'g', 'saumon fumé'], [20, 'g', 'fromage frais'], [null, '', 'aneth, citron']],
+    et: ['Brouille les œufs à feu doux en remuant sans arrêt.', 'Tartine le pain grillé de fromage frais.', "Ajoute les œufs, le saumon, l'aneth et quelques gouttes de citron."] },
+  { id: 'poulet_teriyaki', t: 'midi', nom: 'Poulet teriyaki, riz et brocolis', ic: '🍗', min: 20, tags: [], k: 645, p: 47, g: 78, l: 13,
+    ing: [[150, 'g', 'blanc de poulet'], [80, 'g', 'riz (cru)'], [200, 'g', 'brocolis'], [15, 'ml', 'sauce soja'], [10, 'g', 'miel'], [10, 'ml', 'huile'], [null, '', 'ail, gingembre, sésame']],
+    et: ['Cuis le riz. Fais cuire les brocolis à la vapeur 6 min.', "Saisis le poulet en dés dans l'huile 6–7 min.", 'Ajoute soja, miel, ail et gingembre, laisse caraméliser 1 min. Parsème de sésame.'] },
+  { id: 'bowl_saumon', t: 'midi', nom: 'Bowl saumon, quinoa et avocat', ic: '🍣', min: 20, tags: [], k: 675, p: 41, g: 49, l: 34,
+    ing: [[120, 'g', 'pavé de saumon'], [70, 'g', 'quinoa (cru)'], [70, 'g', 'avocat (½)'], [50, 'g', 'edamame'], [null, '', 'concombre, sauce soja, sésame']],
+    et: ['Cuis le quinoa 12 min.', 'Cuis le saumon 4 min par face à la poêle (ou 12 min au four à 200 °C).', 'Dresse le bol : quinoa, saumon émietté, avocat, edamame, concombre, soja et sésame.'] },
+  { id: 'bolo_dinde', t: 'midi', nom: 'Pâtes complètes bolognaise de dinde', ic: '🍝', min: 25, tags: [], k: 645, p: 52, g: 72, l: 16,
+    ing: [[90, 'g', 'pâtes complètes (crues)'], [150, 'g', 'dinde hachée 5 %'], [200, 'g', 'sauce tomate'], [20, 'g', 'parmesan'], [null, '', 'oignon, carotte, herbes']],
+    et: ["Fais revenir l'oignon et la carotte râpée, ajoute la dinde et fais-la dorer.", 'Ajoute la sauce tomate et les herbes, laisse mijoter 10 min.', 'Mélange avec les pâtes cuites et le parmesan.'] },
+  { id: 'wrap_poulet', t: 'midi', nom: 'Wraps poulet croustillant', ic: '🌯', min: 15, tags: ['rapide'], k: 525, p: 48, g: 48, l: 14,
+    ing: [[2, '', 'tortillas complètes'], [130, 'g', 'blanc de poulet'], [30, 'g', 'fromage râpé allégé'], [50, 'g', 'yaourt grec 0 %'], [null, '', 'salade, tomate, paprika, citron']],
+    et: ['Saisis le poulet en lanières avec le paprika.', 'Mélange le yaourt avec du citron, sel et poivre.', 'Garnis les tortillas, roule-les et passe-les 1 min à la poêle.'] },
+  { id: 'chili', t: 'midi', nom: 'Chili sin carne aux lentilles', ic: '🌶️', min: 30, tags: ['végé'], k: 700, p: 39, g: 112, l: 12,
+    ing: [[150, 'g', 'haricots rouges (cuits)'], [40, 'g', 'lentilles corail (crues)'], [60, 'g', 'riz (cru)'], [60, 'g', 'maïs'], [200, 'g', 'tomates concassées'], [30, 'g', 'cheddar râpé'], [null, '', 'oignon, cumin, paprika']],
+    et: ["Fais revenir l'oignon avec les épices.", 'Ajoute lentilles, tomates et 150 ml d\'eau, laisse cuire 15 min.', 'Ajoute haricots et maïs 5 min. Sers sur le riz avec le cheddar.'] },
+  { id: 'shake', t: 'collation', nom: 'Shake banane et whey', ic: '🥤', min: 2, tags: ['rapide', 'sucré'], k: 340, p: 33, g: 41, l: 6,
+    ing: [[30, 'g', 'whey (ou 200 g de skyr)'], [1, '', 'banane'], [250, 'ml', 'lait demi-écrémé'], [null, '', 'glaçons']],
+    et: ['Mixe tout 30 secondes.', "Idéal dans l'heure après l'entraînement."] },
+  { id: 'fromage_blanc', t: 'collation', nom: 'Fromage blanc, fruits rouges et amandes', ic: '🍓', min: 2, tags: ['végé', 'rapide', 'sucré'], k: 235, p: 20, g: 19, l: 8,
+    ing: [[200, 'g', 'fromage blanc 0 %'], [100, 'g', 'fruits rouges'], [15, 'g', 'amandes']],
+    et: ['Mélange le tout dans un bol.'] },
+  { id: 'galettes', t: 'collation', nom: 'Galettes de riz, cacahuète et banane', ic: '🍌', min: 3, tags: ['végé', 'rapide', 'avant séance'], k: 275, p: 7, g: 39, l: 10,
+    ing: [[3, '', 'galettes de riz'], [20, 'g', 'beurre de cacahuète'], [0.5, '', 'banane']],
+    et: ['Tartine les galettes de beurre de cacahuète.', 'Ajoute la banane en rondelles. Parfait 1 h avant la séance.'] },
+  { id: 'oeufs_durs', t: 'collation', nom: 'Œufs durs, crudités et pomme', ic: '🥚', min: 12, tags: ['végé', 'salé'], k: 235, p: 13, g: 26, l: 10,
+    ing: [[2, '', 'œufs'], [1, '', 'pomme'], [null, '', 'carottes, concombre']],
+    et: ["Cuis les œufs 9 min dans l'eau bouillante, refroidis-les.", 'Sers avec les crudités et la pomme.'] },
+  { id: 'barres', t: 'collation', nom: 'Barres maison avoine-chocolat', ic: '🍫', min: 10, tags: ['végé', 'sucré'], k: 190, p: 10, g: 22, l: 7,
+    ing: [[30, 'g', "flocons d'avoine"], [8, 'g', 'beurre de cacahuète'], [10, 'g', 'whey chocolat'], [5, 'g', 'miel'], [5, 'g', 'chocolat noir']],
+    et: ['Pour 6 barres : multiplie par 6, mélange tout avec un peu de lait.', 'Tasse dans un plat, ajoute le chocolat fondu.', 'Laisse prendre 1 h au frais et coupe en barres.'] },
+  { id: 'saumon_patate', t: 'soir', nom: 'Saumon au four, patate douce et haricots verts', ic: '🐟', min: 30, tags: [], k: 590, p: 34, g: 58, l: 23,
+    ing: [[130, 'g', 'pavé de saumon'], [250, 'g', 'patate douce'], [200, 'g', 'haricots verts'], [5, 'ml', "huile d'olive"], [null, '', 'citron, herbes']],
+    et: ["Coupe la patate douce en cubes, arrose d'huile et enfourne 25 min à 200 °C.", 'Ajoute le saumon les 12 dernières minutes.', 'Cuis les haricots verts à la vapeur et sers avec du citron.'] },
+  { id: 'curry', t: 'soir', nom: 'Curry de poulet et pois chiches', ic: '🍛', min: 25, tags: [], k: 600, p: 44, g: 75, l: 13,
+    ing: [[130, 'g', 'blanc de poulet'], [120, 'g', 'pois chiches (cuits)'], [100, 'ml', 'lait de coco léger'], [60, 'g', 'riz basmati (cru)'], [null, '', 'épinards, oignon, curry']],
+    et: ["Fais revenir l'oignon et le poulet en dés avec le curry.", 'Ajoute pois chiches et lait de coco, laisse mijoter 10 min.', 'Ajoute les épinards en fin de cuisson et sers avec le riz.'] },
+  { id: 'omelette_feta', t: 'soir', nom: 'Omelette aux légumes et feta', ic: '🥗', min: 15, tags: ['végé', 'rapide'], k: 470, p: 30, g: 28, l: 25,
+    ing: [[3, '', 'œufs'], [40, 'g', 'feta'], [50, 'g', 'pain complet'], [null, '', 'poivron, épinards, oignon, salade']],
+    et: ['Fais revenir les légumes 5 min.', 'Verse les œufs battus, ajoute la feta émiettée, cuis à couvert 4 min.', 'Sers avec une salade et le pain.'] },
+  { id: 'steak_puree', t: 'soir', nom: 'Steak haché, purée maison et salade', ic: '🥩', min: 25, tags: [], k: 490, p: 38, g: 47, l: 17,
+    ing: [[150, 'g', 'steak haché 5 %'], [250, 'g', 'pommes de terre'], [50, 'ml', 'lait'], [10, 'g', 'beurre'], [null, '', 'salade verte']],
+    et: ["Cuis les pommes de terre 20 min dans l'eau salée, écrase-les avec le lait et le beurre.", 'Cuis le steak à la poêle 2–4 min par face.', 'Sers avec la salade.'] },
+  { id: 'poke_tofu', t: 'soir', nom: 'Poke bowl tofu mangue', ic: '🥢', min: 20, tags: ['végé'], k: 585, p: 33, g: 73, l: 18,
+    ing: [[150, 'g', 'tofu ferme'], [70, 'g', 'riz (cru)'], [50, 'g', 'edamame'], [80, 'g', 'mangue'], [10, 'ml', 'sauce soja'], [5, 'ml', 'huile de sésame']],
+    et: ['Cuis le riz. Coupe le tofu en cubes et dore-le 6 min avec le soja.', 'Dresse : riz, tofu, edamame, mangue.', "Arrose d'huile de sésame."] },
+];
+const REPAS = { petitdej: ['Petit-déjeuner', .25, '☀️'], midi: ['Déjeuner', .35, '🍽️'], collation: ['Collation', .12, '🍏'], soir: ['Dîner', .28, '🌙'] };
+// Besoins du jour (mêmes calculs que « Mon analyse »)
+function besoinsJour() {
+  const P = db.profil, pc = poidsActuel(), o = P.objectif;
+  const prot = pc ? Math.round(pc * (o === 'seche' ? 2.2 : o === 'forme' ? 1.6 : 2)) : null;
+  if (pc && P.sexe && P.age && P.taille) {
+    const bmr = 10 * pc + 6.25 * P.taille - 5 * P.age + (P.sexe === 'homme' ? 5 : -161);
+    const tdee = bmr * (db.reglages.n >= 4 ? 1.55 : 1.45);
+    return { kcal: Math.round((tdee + { seche: -350, muscle: 200, force: 150, forme: 0 }[o]) / 50) * 50, prot, precis: true };
+  }
+  const base = pc ? pc * 31 : 2300;
+  return { kcal: Math.round((base + { seche: -350, muscle: 200, force: 150, forme: 0 }[o]) / 50) * 50, prot, precis: false };
+}
+function portion(rec, besoins) { // facteur arrondi au quart pour coller à la part du repas
+  const cible = besoins.kcal * REPAS[rec.t][1];
+  return Math.max(.75, Math.min(1.75, Math.round(cible / rec.k * 4) / 4));
+}
+const fmtQ = (q, u) => q == null ? '' : (u ? `${Math.round(q / (u === 'g' || u === 'ml' ? 5 : 1)) * (u === 'g' || u === 'ml' ? 5 : 1)} ${u}` : (Math.round(q * 2) / 2).toLocaleString('fr-FR'));
+function recettesFiltrees(t) {
+  const o = db.profil.objectif, vege = (db.nutri || {}).vege;
+  let l = RECETTES.filter(x => (!t || x.t === t) && (!vege || x.tags.includes('végé')));
+  if (o === 'seche') l = l.slice().sort((a, b) => b.p / b.k - a.p / a.k);
+  if (o === 'muscle' || o === 'force') l = l.slice().sort((a, b) => b.p - a.p);
+  return l;
+}
+function menuDuJour() {
+  const jour = Math.floor(Date.now() / DAY), choix = (db.nutri || {}).menu || {}, fav = (db.nutri || {}).fav || [];
+  return Object.keys(REPAS).map((t, k) => {
+    const l = recettesFiltrees(t); if (!l.length) return null;
+    const def = l.find(x => fav.includes(x.id)) && (jour + k) % 2 === 0 ? l.find(x => fav.includes(x.id)) : l[(jour + k) % l.length];
+    return (choix.jour === jour && choix[t] && RECETTES.find(x => x.id === choix[t] && l.includes(x))) || def;
+  }).filter(Boolean);
+}
+function vueRecettes() {
+  const B = besoinsJour(), filtre = state.filtreRepas || '', menu = menuDuJour(), N = db.nutri || {};
+  const tot = menu.reduce((a, x) => { const f = portion(x, B); return { k: a.k + x.k * f, p: a.p + x.p * f }; }, { k: 0, p: 0 });
+  const ligneRec = x => { const f = portion(x, B); return `<button class="pl" data-a="recette" data-v="${x.id}"><span class="art" style="display:grid;place-items:center;font-size:28px">${x.ic}</span><span class="sp" style="overflow:hidden"><b style="display:block">${x.nom}</b><span class="small mute">${x.min} min · ${Math.round(x.k * f)} kcal · ${Math.round(x.p * f)} g protéines${(N.fav || []).includes(x.id) ? ' · ⭐' : ''}</span></span><span class="mute">›</span></button>`; };
+  return `<div class="topbar"><button class="pill" data-a="fermerRecettes">‹ Retour</button><b class="sp" style="text-align:center">Recettes</b><span style="width:70px"></span></div>
+  <div class="card hero"><div class="kicker">TES BESOINS · ${OBJECTIFS[db.profil.objectif][0].toUpperCase()}</div>
+  <div class="row" style="margin-top:6px"><div class="sp"><div class="big">~${B.kcal.toLocaleString('fr-FR')} kcal</div><div class="small mute">par jour${B.prot ? ` · ${B.prot} g de protéines` : ''}</div></div></div>
+  ${B.precis ? '' : `<p class="small mute" style="margin:8px 0 0">Estimation approximative : renseigne ton poids, ton sexe, ton âge et ta taille pour des portions précises.</p><button class="pill" style="margin-top:8px" data-a="profil">Compléter mon profil</button>`}</div>
+  <h2>TON MENU DU JOUR</h2><div class="card list">${menu.map(x => { const f = portion(x, B); return `<div class="row"><span style="width:28px;font-size:20px">${REPAS[x.t][2]}</span><button class="sp exo-lien" data-a="recette" data-v="${x.id}"><span class="small mute" style="display:block">${REPAS[x.t][0]}</span><b>${x.nom}</b><span class="small mute" style="display:block">${Math.round(x.k * f)} kcal · ${Math.round(x.p * f)} g prot.${f !== 1 ? ` · portion ×${f.toLocaleString('fr-FR')}` : ''}</span></button><button class="pill" data-a="autreRecette" data-v="${x.t}" aria-label="Autre idée">↻</button></div>`; }).join('')}
+  <div class="row small" style="padding-top:12px"><span class="sp mute">Total du menu</span><b>${Math.round(tot.k).toLocaleString('fr-FR')} / ${B.kcal.toLocaleString('fr-FR')} kcal</b></div>
+  ${B.prot ? `<div class="row small"><span class="sp mute">Protéines</span><b>${Math.round(tot.p)} / ${B.prot} g</b></div>${tot.p < B.prot * .85 ? '<p class="small mute" style="margin:6px 0 0">Il manque un peu de protéines : ajoute un shake ou un fromage blanc.</p>' : ''}` : ''}</div>
+  <h2>TOUTES LES RECETTES</h2>
+  <div class="seg" style="flex-wrap:wrap">${[['', 'Tout'], ...Object.entries(REPAS).map(([k, v]) => [k, v[0].replace('-déjeuner', '-déj')])].map(([k, n]) => `<button data-a="filtreRepas" data-v="${k}" class="${filtre === k ? 'on' : ''}">${n}</button>`).join('')}</div>
+  <label class="row" style="margin:-4px 0 12px 4px"><span class="sp small">Végétarien uniquement</span><input type="checkbox" data-a="vege" ${N.vege ? 'checked' : ''} style="width:22px;height:22px"></label>
+  <div class="card list">${recettesFiltrees(filtre).map(x => `<div>${ligneRec(x)}</div>`).join('') || '<p class="mute small">Aucune recette pour ce filtre.</p>'}</div>
+  ${db.ia.key ? `<button class="btn" data-a="iaRecette">✨ Une recette avec ce que j'ai dans le frigo</button>` : ''}
+  <p class="small mute" style="text-align:center">Valeurs nutritionnelles approximatives, pour une portion.</p>`;
+}
+function modalRecette(id) {
+  const x = RECETTES.find(r => r.id === id); if (!x) return;
+  const B = besoinsJour(), f = portion(x, B), fav = ((db.nutri || {}).fav || []).includes(id);
+  modal(`<div class="row"><div class="sp"><div class="kicker">${REPAS[x.t][0].toUpperCase()} · ${x.min} MIN${x.tags.length ? ' · ' + x.tags.join(' · ').toUpperCase() : ''}</div><div class="big">${x.ic} ${x.nom}</div></div><button class="pill" data-a="fermerModal">Fermer</button></div>
+  <div class="stat3" style="grid-template-columns:repeat(4,1fr)">${[[x.k, 'kcal'], [x.p, 'protéines'], [x.g, 'glucides'], [x.l, 'lipides']].map(([v, n], i) => `<div><b>${Math.round(v * f)}${i ? ' g' : ''}</b><span class="small mute">${n}</span></div>`).join('')}</div>
+  <p class="small mute">${f !== 1 ? `Portion adaptée à tes besoins (×${f.toLocaleString('fr-FR')}).` : 'Portion standard, adaptée à tes besoins.'}</p>
+  <h2>INGRÉDIENTS</h2><div class="list">${x.ing.map(([q, u, n]) => `<div class="row"><span class="sp">${n}</span><b>${q == null ? '' : fmtQ(q * f, u)}</b></div>`).join('')}</div>
+  <h2>PRÉPARATION</h2><ol style="margin:0;padding-left:20px">${x.et.map(e => `<li style="margin:8px 0">${e}</li>`).join('')}</ol>
+  <div class="row" style="gap:8px;margin-top:16px"><button class="btn sec" style="flex:1" data-a="favRecette" data-v="${id}">${fav ? '⭐ Favori' : '☆ Ajouter aux favoris'}</button><button class="btn" style="flex:1;margin:0" data-a="choisirRecette" data-v="${id}">Mettre au menu</button></div>`);
+}
+
 // ---------- Mon analyse complète (calculée sur l'appareil) ----------
 const mediane = a => { const b = a.slice().sort((x, y) => x - y), m = b.length >> 1; return b.length ? (b.length % 2 ? b[m] : (b[m - 1] + b[m]) / 2) : null; };
 function zoneGras(g, sexe) {
@@ -1358,6 +1487,7 @@ function analyse() {
         L.push(`Maintien estimé : ~${Math.round(tdee / 50) * 50} kcal. Pour ton objectif « ${OBJECTIFS[o][0].toLowerCase()} » : <b>~${cible} kcal par jour</b> (${ajust > 0 ? '+' : ajust < 0 ? '−' : ''}${Math.abs(ajust) || ''}${ajust ? ' kcal' : 'maintien'}).`);
         L.push(`Répartition indicative : ${Math.round(pc * prot)} g de protéines · ${lip} g de lipides · ${Math.max(0, glu)} g de glucides.`);
         L.push('Ce sont des estimations : ajuste de ±150 kcal selon l\'évolution de ton poids moyen sur 2 semaines.');
+        L.push('<b>Idées de repas adaptés</b> : ouvre « Recettes » depuis l\'accueil.');
       } else L.push('Renseigne ton sexe, ton âge et ta taille (Réglages › Mon profil) pour obtenir tes calories et ta répartition.');
     } else L.push('Ajoute ton poids pour obtenir tes besoins en protéines et en calories.');
     A.blocs.push({ t: 'Nutrition', ic: 'food', L });
@@ -1736,7 +1866,7 @@ document.addEventListener('click', async ev => {
   if (a === 'fermerModal' && ev.target !== t && t.classList.contains('modal')) return; // clic dans la feuille
   if (a === 'fermerModal' && t.classList.contains('modal') && !db.profil.ok) return;
   switch (a) {
-    case 'tab': state.detail = null; state.analyse = false; state.tab = v; render(); window.scrollTo(0, 0); break;
+    case 'tab': state.detail = null; state.analyse = false; state.recettes = false; state.tab = v; render(); window.scrollTo(0, 0); break;
     case 'demarrer': creerSeance(prochaine()); break;
     case 'reprendre': state.tab = 'seance'; render(); break;
     case 'choisirSeance': modal(`<b>Choisir une séance</b>${PROGS[db.reglages.n].map((p, k) => `<button class="btn sec" style="margin-top:10px" data-a="startProg" data-v="${k}">${p.nom}</button>`).join('')}<button class="btn" style="margin-top:10px" data-a="startVide">Séance libre</button>`); break;
@@ -1817,6 +1947,23 @@ document.addEventListener('click', async ev => {
     case 'fond': modalFond(); break;
     case 'theme': db.ui.theme = v; save(); appliquerTheme(true); break;
     case 'majWidgets': majWidgets(); break;
+    case 'recettes': state.recettes = true; state.analyse = false; state.detail = null; render(); window.scrollTo(0, 0); break;
+    case 'fermerRecettes': state.recettes = false; render(); window.scrollTo(0, 0); break;
+    case 'recette': modalRecette(v); break;
+    case 'filtreRepas': state.filtreRepas = v; render(); break;
+    case 'autreRecette': {
+      const l = recettesFiltrees(v), cur = menuDuJour().find(x => x.t === v), jour = Math.floor(Date.now() / DAY);
+      const suiv = l[(l.indexOf(cur) + 1) % l.length];
+      db.nutri = db.nutri || {}; const m = db.nutri.menu && db.nutri.menu.jour === jour ? db.nutri.menu : { jour };
+      m[v] = suiv.id; db.nutri.menu = m; save(); render(); break;
+    }
+    case 'choisirRecette': {
+      const x = RECETTES.find(r => r.id === v), jour = Math.floor(Date.now() / DAY);
+      db.nutri = db.nutri || {}; const m = db.nutri.menu && db.nutri.menu.jour === jour ? db.nutri.menu : { jour };
+      m[x.t] = v; db.nutri.menu = m; save(); fermerModal(); render(); toast(`${x.nom} : ajouté au menu ${{ petitdej: 'du petit-déjeuner', midi: 'du déjeuner', collation: 'de la collation', soir: 'du dîner' }[x.t]} ✅`); break;
+    }
+    case 'favRecette': { db.nutri = db.nutri || {}; const f = db.nutri.fav || []; db.nutri.fav = f.includes(v) ? f.filter(x => x !== v) : [...f, v]; save(); modalRecette(v); render(); break; }
+    case 'iaRecette': state.recettes = false; demanderCoach(`Propose-moi une recette simple adaptée à mon objectif et à mes besoins (environ ${besoinsJour().kcal} kcal par jour${besoinsJour().prot ? ', ' + besoinsJour().prot + ' g de protéines' : ''}). Demande-moi d'abord ce que j'ai dans mon frigo si je ne l'ai pas dit, puis donne les quantités, les étapes et les macros.`); break;
     case 'fiche': ficheExo(v); break;
     case 'altExo': modalAlternatives(i); break;
     case 'altSeance': {
@@ -1931,6 +2078,7 @@ document.addEventListener('change', ev => {
     });
   }
   else if (a === 'widgetAuto') { db.widget = Object.assign(db.widget || {}, { auto: t.checked }); save(); }
+  else if (a === 'vege') { db.nutri = Object.assign(db.nutri || {}, { vege: t.checked }); save(); render(); }
   else if (a === 'iaSerie') { db.ia.serie = t.checked; save(); }
   else if (a === 'fondEco') { db.ui.eco = t.checked; save(); }
   else if (a === 'pluieSur') { db.ui.pluieSur = t.checked; save(); Fond.appliquer(); modalFond(); }
