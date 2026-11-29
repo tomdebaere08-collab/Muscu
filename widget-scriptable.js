@@ -5,7 +5,7 @@
 // 4. Ajoute un widget Scriptable sur l'écran d'accueil, choisis le script « Muscu Widget »
 //    et, dans « Parameter », écris : points, serie, semaine ou objectif (vide = automatique).
 
-const VIOLET = new Color("#a855f7"), BLANC = new Color("#f4f2f8"), GRIS = new Color("#8f8a9c"), ETEINT = new Color("#2f2b3b");
+const VIOLET = new Color("#ff453a"), BLANC = new Color("#f5f6f8"), GRIS = new Color("#9a9ea8"), ETEINT = new Color("#33363e");
 const fm = FileManager.local();
 const fichier = fm.joinPath(fm.documentsDirectory(), "muscu.json");
 
@@ -39,7 +39,7 @@ function stats(data) {
 
 function fond(w) {
   const g = new LinearGradient();
-  g.colors = [new Color("#1d1630"), new Color("#0b0a12")];
+  g.colors = [new Color("#262930"), new Color("#0e0f13")];
   g.locations = [0, 1];
   w.backgroundGradient = g;
 }
@@ -57,7 +57,7 @@ function imagePoints(s, taille) {
   for (let l = 0; l < lignes; l++) for (let c = 0; c < cols; c++) {
     const d = new Date(s.l0); d.setDate(d.getDate() - 7 * (lignes - 1 - l) + c);
     const k = cleJour(d), futur = d > new Date();
-    dc.setFillColor(k === auj ? VIOLET : s.jours.has(k) ? BLANC : futur ? new Color("#1a1724") : ETEINT);
+    dc.setFillColor(k === auj ? VIOLET : s.jours.has(k) ? BLANC : futur ? new Color("#1c1e24") : ETEINT);
     dc.fillEllipse(new Rect(c * pas + (pas - r) / 2, l * pas + (pas - r) / 2, r, r));
   }
   return dc.getImage();

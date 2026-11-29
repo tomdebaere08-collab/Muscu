@@ -1,6 +1,6 @@
 'use strict';
 {
-const VERSION = '18 (logo TMSC)';
+const VERSION = '19 (verre liquide)';
 // ============================================================
 //  Données de base : muscles, exercices, programmes
 // ============================================================
@@ -226,7 +226,7 @@ function fatigue(now = Date.now()) {
   }
   return sc;
 }
-const STATUTS = { fatigue: ['Fatigué', '#c98bff'], recup: ['En récupération', '#7c3aed'], pret: ['Prêt', '#2e2a3c'] };
+const STATUTS = { fatigue: ['Fatigué', '#ff6961'], recup: ['En récupération', '#ffd166'], pret: ['Prêt', '#3a3d46'] };
 const statut = v => v >= 2.5 ? 'fatigue' : v >= 0.6 ? 'recup' : 'pret';
 
 function seriesParMuscle(jours = 7, now = Date.now()) {
@@ -278,7 +278,7 @@ function conseils(now = Date.now()) {
   const prot = pc ? `${Math.round(pc * 1.6)}–${Math.round(pc * 2.2)} g` : '1,6–2,2 g/kg';
   const C = (ic, col, titre, texte) => res.push({ ic, col, titre, texte });
   if (!f.length) {
-    C('spark', '#b46cff', 'Bienvenue !', "Lance ta première séance. Commence léger : la technique d'abord, les charges ensuite. L'app ajustera tes charges automatiquement à chaque séance.");
+    C('spark', '#ffffff', 'Bienvenue !', "Lance ta première séance. Commence léger : la technique d'abord, les charges ensuite. L'app ajustera tes charges automatiquement à chaque séance.");
     C('music', '#1ed760', 'Ta musique', 'Connecte Spotify dans Réglages pour piloter tes playlists sans quitter ta séance.');
     C('food', '#6ee7b7', 'Protéines', `Vise ${prot} de protéines par jour, réparties sur 3–4 repas.`);
     conseilCompo(C);
@@ -289,12 +289,12 @@ function conseils(now = Date.now()) {
   if (reste <= 0) C('check', '#6ee7b7', 'Objectif hebdo atteint 🎉', `${n} séances cette semaine. Profite du repos : c'est pendant la récupération que le muscle se construit.`);
   else {
     const jr = Math.ceil((fin - now) / DAY);
-    C('target', '#b46cff', `${n}/${obj} cette semaine`, reste > Math.ceil(jr / 2)
+    C('target', '#ffffff', `${n}/${obj} cette semaine`, reste > Math.ceil(jr / 2)
       ? `Il te reste ${reste} séance(s) pour ${jr} jour(s). Si tu dois enchaîner deux jours, alterne haut et bas du corps.`
       : `Il te reste ${reste} séance(s) cette semaine pour atteindre ton objectif de ${obj}.`);
   }
   const last = f[f.length - 1], h = (now - last.date) / 3600000;
-  if (h < 20) C('moon', '#c98bff', 'Récupération', `Séance faite il y a moins de 24 h. Dors 7–9 h et vise ${prot} de protéines aujourd'hui.`);
+  if (h < 20) C('moon', '#9ad0ff', 'Récupération', `Séance faite il y a moins de 24 h. Dors 7–9 h et vise ${prot} de protéines aujourd'hui.`);
   else if (h > 120) C('back', '#f5c84b', `${Math.floor(h / 24)} jours sans séance`, 'Reprends sans forcer : garde les mêmes charges que la dernière fois, ou baisse de 10 % si la pause a dépassé 2 semaines.');
 
   if (f.filter(s => now - s.date < 7 * DAY).length >= 2) {
@@ -320,7 +320,7 @@ function conseils(now = Date.now()) {
   if (meilleur && meilleur.g > 0.01) C('trend', '#6ee7b7', 'Meilleure progression', `${meilleur.nom} : +${Math.round(meilleur.g * 100)} % de force estimée sur le dernier mois. Continue comme ça !`);
   if (stag.length) C('pause', '#f5c84b', 'Stagnation', `Pas de progrès sur 3 séances : ${stag.slice(0, 3).join(', ')}. Essaie une autre fourchette de reps, dors plus ou fais une décharge.`);
   if (f.filter(s => now - s.date < 42 * DAY).length >= obj * 6 - 1)
-    C('battery', '#c98bff', 'Semaine de décharge', "6 semaines d'entraînement régulier ! Une semaine à −40 % de volume (moins de séries, mêmes charges) relance la progression.");
+    C('battery', '#9ad0ff', 'Semaine de décharge', "6 semaines d'entraînement régulier ! Une semaine à −40 % de volume (moins de séries, mêmes charges) relance la progression.");
   conseilCompo(C);
   const P = db.poids.slice().sort((a, b) => a.d - b.d), ref = P.find(p => now - p.d < 30 * DAY);
   if (P.length >= 2 && ref && ref !== P[P.length - 1]) {
@@ -336,7 +336,7 @@ function conseils(now = Date.now()) {
 // ============================================================
 //  Carte anatomique (SVG, repère 200 × 440 ; on dessine la moitié gauche puis on la retourne)
 // ============================================================
-const BASE = '#2e2a3c';
+const BASE = '#3a3d46';
 // Silhouette organique (moitié gauche, bras légèrement écartés)
 const OUT = 'M100,46 C96,46 92,47 91,48 L90,56 C84,61 76,63 68,65 C57,66 49,76 49,90 C49,100 51,106 53,110 C48,120 44,132 43,146 C37,162 32,184 30,208 C28,214 27,222 28,230 C30,236 36,236 38,230 C40,222 40,214 41,208 C45,190 51,172 55,156 C59,140 63,124 66,108 C69,128 72,150 74,170 C73,180 72,188 70,196 C64,214 62,240 64,268 C65,284 68,296 70,310 C67,338 69,370 76,396 C73,404 72,414 76,420 L88,420 C91,414 90,404 87,396 C90,370 91,342 89,314 C92,290 96,262 98,236 L100,230 Z';
 const rr = (x, y, w, h, r = 3) => `M${x + r},${y} L${x + w - r},${y} Q${x + w},${y} ${x + w},${y + r} L${x + w},${y + h - r} Q${x + w},${y + h} ${x + w - r},${y + h} L${x + r},${y + h} Q${x},${y + h} ${x},${y + h - r} L${x},${y + r} Q${x},${y} ${x + r},${y} Z`;
@@ -400,7 +400,7 @@ function corpsSVG(face, couleurs, label, interactif = true) {
   const relief = zones.map(([, d]) => `<path d="${d}" fill="url(#s${id})" class="shine"/>`).join('') + FIB[cote].map(d => `<path d="${d}" class="fib"/>`).join('');
   const moitie = muscles + relief;
   return `<div><svg viewBox="22 2 156 424" role="img" aria-label="${label}">
-  <defs><filter id="g${id}" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="2.6" result="b"/><feColorMatrix in="b" type="matrix" values="0 0 0 0 .7  0 0 0 0 .4  0 0 0 0 1  0 0 0 .95 0" result="c"/><feMerge><feMergeNode in="c"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+  <defs><filter id="g${id}" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="2.6" result="b"/><feColorMatrix in="b" type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 .85 0" result="c"/><feMerge><feMergeNode in="c"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
   <linearGradient id="s${id}" x1="0" y1="0" x2="0.35" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".22"/><stop offset=".45" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".28"/></linearGradient>
   <radialGradient id="h${id}" cx=".5" cy=".35" r=".6"><stop offset="0" stop-color="#3a3550"/><stop offset="1" stop-color="#1c1928"/></radialGradient></defs>
   <g class="sil"><ellipse cx="100" cy="27" rx="14" ry="18" fill="url(#h${id})"/><path d="${OUT}"/><path d="${OUT}" transform="matrix(-1 0 0 1 200 0)"/></g>
@@ -410,7 +410,7 @@ function couleursCorps(mode) {
   const c = {};
   if (mode === 'series') {
     const v = seriesParMuscle();
-    M.forEach(m => { const n = v[m] || 0; c[m] = n ? `rgba(176,108,255,${(0.35 + 0.65 * Math.min(1, n / 16)).toFixed(2)})` : BASE; });
+    M.forEach(m => { const n = v[m] || 0; c[m] = n ? `rgba(255,255,255,${(0.35 + 0.65 * Math.min(1, n / 16)).toFixed(2)})` : BASE; });
   } else {
     const f = fatigue();
     M.forEach(m => c[m] = STATUTS[statut(f[m] || 0)][1]);
@@ -725,10 +725,10 @@ function render() {
 const GLYPHE = `<rect x="12" y="13" width="40" height="10" rx="2.5"/><path d="M26 23h12v9.5l-6-5-6 5z"/><path d="M26 36.5l6-5 6 5v5.5l-6-5-6 5z"/><path d="M26 46l6-5 6 5v5.5l-6-5-6 5z"/>`;
 let logoN = 0;
 const LOGO = (t = 40) => { const k = 'lg' + (logoN++); return `<svg class="logo" width="${t}" height="${t}" viewBox="0 0 64 64" role="img" aria-label="TMSC"><defs>
-  <linearGradient id="${k}a" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#b57bff"/><stop offset=".55" stop-color="#7c3aed"/><stop offset="1" stop-color="#4c1d95"/></linearGradient>
-  <radialGradient id="${k}b" cx=".25" cy=".15" r=".8"><stop offset="0" stop-color="#fff" stop-opacity=".35"/><stop offset=".6" stop-color="#fff" stop-opacity="0"/></radialGradient>
-  <filter id="${k}c" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="1.5" stdDeviation="1.2" flood-color="#2e1065" flood-opacity=".55"/></filter></defs>
-  <rect width="64" height="64" rx="16" fill="url(#${k}a)"/><rect width="64" height="64" rx="16" fill="url(#${k}b)"/><rect x=".5" y=".5" width="63" height="63" rx="15.5" fill="none" stroke="#fff" stroke-opacity=".18"/>
+  <linearGradient id="${k}a" x1="0" y1="0" x2=".6" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".42"/><stop offset=".5" stop-color="#fff" stop-opacity=".16"/><stop offset="1" stop-color="#fff" stop-opacity=".08"/></linearGradient>
+  <linearGradient id="${k}b" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".9"/><stop offset=".3" stop-color="#fff" stop-opacity=".15"/><stop offset=".7" stop-color="#fff" stop-opacity=".05"/><stop offset="1" stop-color="#fff" stop-opacity=".45"/></linearGradient>
+  <filter id="${k}c" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="1.2" stdDeviation="1.2" flood-color="#000" flood-opacity=".35"/></filter></defs>
+  <rect width="64" height="64" rx="16" fill="#1c1f26" fill-opacity=".55"/><rect width="64" height="64" rx="16" fill="url(#${k}a)"/><rect x=".6" y=".6" width="62.8" height="62.8" rx="15.4" fill="none" stroke="url(#${k}b)" stroke-width="1.2"/>
   <g fill="#fff" filter="url(#${k}c)">${GLYPHE}</g></svg>`; };
 // Nom : lettres géométriques dessinées (grille 20 × 24, épaisseur 5)
 const LETTRES = {
@@ -737,7 +737,7 @@ const LETTRES = {
   S: 'M20 0H4a4 4 0 0 0-4 4v6.5a4 4 0 0 0 4 4h11V19H0v5h16a4 4 0 0 0 4-4v-6.5a4 4 0 0 0-4-4H5V5h15z',
   C: 'M20 0H4a4 4 0 0 0-4 4v16a4 4 0 0 0 4 4h16v-5H5V5h15z',
 };
-const WORDMARK = (h = 16, coul = '#f4f2f8') => `<svg class="wordmark" height="${h}" viewBox="0 0 98 24" role="img" aria-label="TMSC"><g fill="${coul}">${['T', 'M', 'S', 'C'].map((l, i) => `<path transform="translate(${i * 26} 0)" d="${LETTRES[l]}"/>`).join('')}</g></svg>`;
+const WORDMARK = (h = 16, coul = '#f5f6f8') => `<svg class="wordmark" height="${h}" viewBox="0 0 98 24" role="img" aria-label="TMSC"><g fill="${coul}">${['T', 'M', 'S', 'C'].map((l, i) => `<path transform="translate(${i * 26} 0)" d="${LETTRES[l]}"/>`).join('')}</g></svg>`;
 
 // ---------- Écran d'accueil ----------
 const CITATIONS = ['La discipline bat la motivation.', 'Une série de plus que la dernière fois.', 'Le progrès, pas la perfection.', 'Tu ne regretteras jamais une séance faite.', 'Petits pas, gros résultats.', 'La régularité construit le physique.', 'Ton seul concurrent, c\'est toi d\'hier.'];
@@ -757,12 +757,12 @@ function vueAccueil() {
     <div class="kicker">${enc ? 'SÉANCE EN COURS' : db.reglages.jours.includes(new Date().getDay()) && !finies().some(x => new Date(x.date).toDateString() === new Date().toDateString()) ? 'AUJOURD\'HUI' : 'PROCHAINE SÉANCE' + prochainCreneauTexte()}</div>
     <div class="acc-titre">${esc(enc ? enc.nom : prog.nom)}</div>
     <div class="small" style="opacity:.8">${enc ? `${nbSeries(enc)} série(s) validée(s)` : `${prog.ex.length} exercices · ${series} séries · ~${db.reglages.duree} min`}</div>
-    <p class="acc-conseil">${icone(cj.ic, '#e9d5ff')}<span><b>${esc(cj.titre)}</b> — ${esc(cj.texte)}</span></p>
+    <p class="acc-conseil">${icone(cj.ic, '#ffffff')}<span><b>${esc(cj.titre)}</b> — ${esc(cj.texte)}</span></p>
     <button class="btn acc-go" data-a="${enc ? 'reprendre' : 'demarrer'}">${ICO.play}${enc ? 'Reprendre la séance' : 'Commencer la séance'}</button>
     ${enc ? '' : `<div class="row" style="gap:8px;margin-top:8px"><button class="btn sec" style="min-height:44px;flex:1" data-a="choisirSeance">Autre séance</button><button class="btn sec" style="min-height:44px;flex:1;margin:0" data-a="cible">Séance ciblée</button></div>`}
   </section>
   <section class="acc-stats">
-    <div class="stat"><svg viewBox="0 0 36 36" class="mini-ring"><circle cx="18" cy="18" r="${r}" fill="none" stroke="#2f2b3b" stroke-width="4"/><circle cx="18" cy="18" r="${r}" fill="none" stroke="url(#rg2)" stroke-width="4" stroke-linecap="round" stroke-dasharray="${(c * f).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 18 18)"/><defs><linearGradient id="rg2"><stop offset="0" stop-color="#c98bff"/><stop offset="1" stop-color="#7c3aed"/></linearGradient></defs></svg><b>${st.sem}/${st.obj}</b><span>cette semaine</span></div>
+    <div class="stat"><svg viewBox="0 0 36 36" class="mini-ring"><circle cx="18" cy="18" r="${r}" fill="none" stroke="rgba(255,255,255,.16)" stroke-width="4"/><circle cx="18" cy="18" r="${r}" fill="none" stroke="url(#rg2)" stroke-width="4" stroke-linecap="round" stroke-dasharray="${(c * f).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 18 18)"/><defs><linearGradient id="rg2"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#cfd6e4"/></linearGradient></defs></svg><b>${st.sem}/${st.obj}</b><span>cette semaine</span></div>
     <div class="stat"><b class="gros">${st.serie}</b><span>semaine${st.serie > 1 ? 's' : ''} d'affilée</span></div>
     <div class="stat"><b class="gros">${records30}</b><span>record${records30 > 1 ? 's' : ''} en 30 j</span></div>
   </section>
@@ -803,8 +803,8 @@ function conseilDuJour() {
 // ---------- Aperçu ----------
 function anneau(n, obj) {
   const r = 26, c = 2 * Math.PI * r, f = Math.min(1, n / obj);
-  return `<svg class="ring" viewBox="0 0 64 64"><defs><linearGradient id="rg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#c98bff"/><stop offset="1" stop-color="#7c3aed"/></linearGradient></defs>
-  <circle cx="32" cy="32" r="${r}" fill="none" stroke="#272431" stroke-width="7"/><circle cx="32" cy="32" r="${r}" fill="none" stroke="url(#rg)" stroke-width="7" stroke-linecap="round" stroke-dasharray="${(c * f).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 32 32)"/>
+  return `<svg class="ring" viewBox="0 0 64 64"><defs><linearGradient id="rg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#cfd6e4"/></linearGradient></defs>
+  <circle cx="32" cy="32" r="${r}" fill="none" stroke="rgba(255,255,255,.16)" stroke-width="7"/><circle cx="32" cy="32" r="${r}" fill="none" stroke="url(#rg)" stroke-width="7" stroke-linecap="round" stroke-dasharray="${(c * f).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 32 32)"/>
   <text x="32" y="37" text-anchor="middle" fill="#f4f2f8" font-size="15" font-weight="800">${n}/${obj}</text></svg>`;
 }
 function vueApercu() {
@@ -813,7 +813,7 @@ function vueApercu() {
   const hr = new Date().getHours(), salut = hr < 5 ? 'Bonne nuit' : hr < 18 ? 'Bonjour' : 'Bonsoir';
   const cj = conseilDuJour(), prenom = db.profil.prenom ? ' ' + esc(db.profil.prenom) : '';
   let h = `<div class="topbar" style="position:static;background:none;padding-bottom:0"><button class="pill" data-a="tab" data-v="accueil">‹ Accueil</button></div><div class="hello">Mon suivi · ${fmtDate(Date.now())}</div><h1>${salut}${prenom}</h1>
-  <div class="card tip jour"><div class="ic">${icone(cj.ic, '#e9d5ff')}</div><div class="sp"><div class="kicker">TON CONSEIL DU JOUR · ${OBJECTIFS[db.profil.objectif][0].toUpperCase()}</div><div class="b" style="margin-top:2px">${esc(cj.titre)}</div><div class="small" style="opacity:.85">${esc(cj.texte)}</div>
+  <div class="card tip jour"><div class="ic">${icone(cj.ic, '#ffffff')}</div><div class="sp"><div class="kicker">TON CONSEIL DU JOUR · ${OBJECTIFS[db.profil.objectif][0].toUpperCase()}</div><div class="b" style="margin-top:2px">${esc(cj.titre)}</div><div class="small" style="opacity:.85">${esc(cj.texte)}</div>
   ${db.ia.key ? '<div class="row" style="gap:8px;margin-top:10px;flex-wrap:wrap"><button class="pill" data-a="iaPrep">✨ Préparer ma séance</button><button class="pill" data-a="iaBilan">📊 Mon bilan</button></div>' : ''}</div></div>
   <div class="card hero"><div class="row" style="align-items:flex-start"><div class="sp"><div class="kicker">${enc ? 'SÉANCE EN COURS' : 'PROCHAINE SÉANCE'}</div>
   <div class="big">${esc(enc ? enc.nom : p.nom)}</div>${enc ? '' : `<div class="small mute">${p.ex.length} exercices · ${p.ex.reduce((a, x) => a + x[1], 0)} séries · ~${db.reglages.duree} min</div>`}</div>${prochainCreneau()}</div>
@@ -909,7 +909,7 @@ function ficheMuscle(m) {
   state.muscle = m; render();
   const f = fatigue()[m] || 0, st = statut(f), v = seriesParMuscle()[m] || 0, d = dernierParMuscle()[m];
   const exs = LIB.filter(e => e.p.includes(m));
-  const c = {}; c[m] = '#c98bff';
+  const c = {}; c[m] = '#ffffff';
   modal(`<div class="row"><div class="sp"><div class="kicker">MUSCLE</div><div class="big">${MUSCLES[m]}</div></div><button class="pill" data-a="fermerModal">Fermer</button></div>
   <div class="bodies" style="max-width:260px;margin:12px auto">${corpsSVG(true, c, 'Face', false)}${corpsSVG(false, c, 'Dos', false)}</div>
   <div class="stat3"><div><b style="color:${st === 'pret' ? 'var(--ink)' : STATUTS[st][1]}">${STATUTS[st][0]}</b><span class="small mute">État</span></div><div><b>${kg(v)}</b><span class="small mute">Séries 7 j</span></div><div><b>${d ? relatif(d) : '—'}</b><span class="small mute">Dernière fois</span></div></div>
@@ -920,7 +920,7 @@ function ficheMuscle(m) {
 // ---------- Séance ciblée ----------
 function modalCible() {
   state.cible = state.cible || [];
-  const c = {}; state.cible.forEach(m => c[m] = '#c98bff');
+  const c = {}; state.cible.forEach(m => c[m] = '#ffffff');
   const face = state.cibleFace !== false;
   const liste = M.filter(m => ANAT[face ? 'face' : 'dos'].some(z => z[0] === m));
   modal(`<div class="row"><div class="sp"><div class="kicker">SÉANCE CIBLÉE</div><div class="big">Muscles visés</div></div><button class="pill" data-a="fermerModal">Fermer</button></div>
@@ -1102,7 +1102,7 @@ function modalImport(etat) {
   else if (I.seances) {
     const n = I.seances.length, sel = I.seances.filter(x => x.ok).length;
     corpsHtml = n ? `<p class="mute small" style="margin-top:0">${n} séance(s) trouvée(s). Décoche celles que tu ne veux pas importer.</p>${I.remarque ? `<p class="small" style="color:var(--yel)">ℹ️ ${esc(I.remarque)}</p>` : ''}
-      <div class="list">${I.seances.map((x, k) => `<div><label class="row" style="align-items:flex-start"><input type="checkbox" data-a="impSel" data-v="${k}" ${x.ok ? 'checked' : ''} style="width:22px;height:22px;accent-color:#a855f7;margin-top:2px"><span class="sp"><b>${esc(x.nom)}</b> <span class="small mute">· ${fmtDate(x.date, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}${x.doublon ? ' · déjà dans l\'app' : ''}</span>
+      <div class="list">${I.seances.map((x, k) => `<div><label class="row" style="align-items:flex-start"><input type="checkbox" data-a="impSel" data-v="${k}" ${x.ok ? 'checked' : ''} style="width:22px;height:22px;accent-color:#34c759;margin-top:2px"><span class="sp"><b>${esc(x.nom)}</b> <span class="small mute">· ${fmtDate(x.date, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}${x.doublon ? ' · déjà dans l\'app' : ''}</span>
       <span class="small mute" style="display:block">${x.ex.map(e => `${esc(e.id ? EX[e.id].nom : e.nom + ' (nouveau)')} ${e.sets.length}×${e.sets[0].r}${e.sets[0].p ? ' @ ' + kg(e.sets[0].p) + ' kg' : ''}`).join(' · ')}</span></span></label></div>`).join('')}</div>
       <button class="btn" style="margin-top:14px" data-a="impGo">Importer ${sel} séance(s)</button><button class="btn sec" data-a="impReset">Recommencer</button>`
       : `<p>Aucune séance reconnue dans ce fichier.</p>${I.remarque ? `<p class="small mute">${esc(I.remarque)}</p>` : ''}<button class="btn sec" data-a="impReset">Réessayer</button>`;
@@ -1191,14 +1191,14 @@ function apercuWidgets() {
   <div class="wid"><div class="wdots">${pts}</div></div>
   <div class="wid"><span class="wpt">●</span><b class="wbig">${s.serie}</b><span>semaine${s.serie > 1 ? 's' : ''} d'affilée</span></div>
   <div class="wid"><b>${s.sem} séance${s.sem > 1 ? 's' : ''}</b><span>cette semaine 🗓️</span><b style="margin-top:6px">${s.records} nouveau${s.records > 1 ? 'x' : ''}</b><span>record${s.records > 1 ? 's' : ''} 🏆</span></div>
-  <div class="wid" style="align-items:center"><svg viewBox="0 0 100 56" style="width:84%"><path d="M8 52 A42 42 0 0 1 92 52" fill="none" stroke="#2f2b3b" stroke-width="9" stroke-linecap="round"/><path d="M8 52 A42 42 0 0 1 92 52" fill="none" stroke="#f4f2f8" stroke-width="9" stroke-linecap="round" stroke-dasharray="${(f * L * 1.05).toFixed(1)} 400"/></svg><b class="wbig" style="font-size:26px">${s.sem}<small>/${s.obj}</small></b><span>séances</span></div></div>
+  <div class="wid" style="align-items:center"><svg viewBox="0 0 100 56" style="width:84%"><path d="M8 52 A42 42 0 0 1 92 52" fill="none" stroke="rgba(255,255,255,.16)" stroke-width="9" stroke-linecap="round"/><path d="M8 52 A42 42 0 0 1 92 52" fill="none" stroke="#f4f2f8" stroke-width="9" stroke-linecap="round" stroke-dasharray="${(f * L * 1.05).toFixed(1)} 400"/></svg><b class="wbig" style="font-size:26px">${s.sem}<small>/${s.obj}</small></b><span>séances</span></div></div>
   <p class="small mute" style="text-align:center;margin:6px 0 10px">Aperçu de tes widgets : points, série, semaine, objectif</p>`;
 }
 let scriptWidget = null;
 function chargerScriptWidget() { if (!scriptWidget) fetch('widget-scriptable.js', { cache: 'no-store' }).then(r => r.text()).then(t => scriptWidget = t).catch(() => { }); }
 
 // ---------- Composition corporelle (scanner Basic-Fit ou balance) ----------
-const COMPO = [['gras', 'Masse grasse', '#c98bff', -1], ['muscle', 'Masse musculaire', '#7dd3fc', 1], ['eau', 'Eau corporelle', '#6ee7b7', 1]];
+const COMPO = [['gras', 'Masse grasse', '#ff9f8a', -1], ['muscle', 'Masse musculaire', '#7dd3fc', 1], ['eau', 'Eau corporelle', '#6ee7b7', 1]];
 const compoTriee = () => db.compo.slice().sort((a, b) => a.d - b.d);
 function lireCompoTexte(txt) { // « 11-11-2026 11:18 24.0% 72.0% 53.3% » (masse grasse, musculaire, eau)
   const res = [], re = /(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{2,4})(?:[^\d\n]{0,3}(\d{1,2})[:h](\d{2}))?/g;
@@ -1372,7 +1372,7 @@ function vueAnalyse() {
   <p style="margin:0">${A.resume.length ? A.resume.map(esc).join(' · ') : 'Ajoute des données pour une analyse complète.'}</p>
   <p class="small mute" style="margin:8px 0 0">Calculée le ${fmtDate(Date.now(), { day: 'numeric', month: 'long' })} à partir de tes séances, de ton poids et de ta composition.</p></div>
   <h2>TON PLAN D'ACTION</h2><div class="card"><ol style="margin:0;padding-left:20px">${A.actions.slice(0, 6).map(a => `<li style="margin:8px 0">${esc(a.txt)}</li>`).join('')}</ol></div>`;
-  for (const b of A.blocs) h += `<h2>${b.t.toUpperCase()}</h2><div class="card tip"><div class="ic" style="background:#b46cff1f">${icone(b.ic, '#c98bff')}</div><div class="sp">${b.L.map(l => `<p style="margin:0 0 8px">${l}</p>`).join('')}</div></div>`;
+  for (const b of A.blocs) h += `<h2>${b.t.toUpperCase()}</h2><div class="card tip"><div class="ic" style="background:rgba(255,255,255,.12)">${icone(b.ic, '#ffffff')}</div><div class="sp">${b.L.map(l => `<p style="margin:0 0 8px">${l}</p>`).join('')}</div></div>`;
   if (!P.sexe || !P.age || !P.taille) h += `<button class="btn sec" data-a="profil">Compléter mon profil (sexe, âge, taille)</button>`;
   h += db.ia.key ? `<button class="btn" style="margin-top:12px" data-a="iaAnalyse">✨ Analyse approfondie par le coach IA</button>` : `<p class="small mute" style="text-align:center">Active le coach IA (Réglages) pour une analyse encore plus détaillée et un plan sur 8 semaines.</p>`;
   h += `<p class="small mute" style="text-align:center">Conseils indicatifs, pas un avis médical.</p>`;
@@ -1464,7 +1464,7 @@ function modalAlternatives(i) {
 function ficheExo(id) {
   const ex = EX[id]; if (!ex) return;
   const v = (db.videos || {})[id], c = {};
-  ex.s.forEach(m => c[m] = '#6d3fc4'); ex.p.forEach(m => c[m] = '#c98bff');
+  ex.s.forEach(m => c[m] = '#9aa3b5'); ex.p.forEach(m => c[m] = '#ffffff');
   const tech = TECH[id];
   const lecteur = v ? `<div class="video ${v.court ? 'vert' : ''}"><iframe src="https://www.youtube-nocookie.com/embed/${v.id}?playsinline=1&rel=0&modestbranding=1${v.debut ? '&start=' + v.debut : ''}" title="Démonstration ${esc(ex.nom)}" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen loading="lazy"></iframe></div>
     <button class="pill" style="margin-top:8px" data-a="videoSuppr" data-v="${id}">Changer de vidéo</button>` :
@@ -1475,7 +1475,7 @@ function ficheExo(id) {
   <div style="margin-top:12px">${lecteur}</div>
   ${tech ? `<h2>TECHNIQUE</h2><ol style="margin:0;padding-left:20px">${tech[1].map(t => `<li style="margin:6px 0">${t}</li>`).join('')}</ol>` : ''}
   <h2>MUSCLES</h2><div class="row" style="align-items:center;gap:12px"><div class="bodies" style="width:150px;flex:none">${corpsSVG(true, c, '', false)}${corpsSVG(false, c, '', false)}</div>
-  <div class="small"><div><span style="color:#c98bff">●</span> Principaux : ${ex.p.map(m => MUSCLES[m]).join(', ') || '—'}</div>${ex.s.length ? `<div style="margin-top:4px"><span style="color:#6d3fc4">●</span> Secondaires : ${ex.s.map(m => MUSCLES[m]).join(', ')}</div>` : ''}
+  <div class="small"><div><span style="color:#ffffff">●</span> Principaux : ${ex.p.map(m => MUSCLES[m]).join(', ') || '—'}</div>${ex.s.length ? `<div style="margin-top:4px"><span style="color:#9aa3b5">●</span> Secondaires : ${ex.s.map(m => MUSCLES[m]).join(', ')}</div>` : ''}
   <div class="mute" style="margin-top:8px">${ex.min}–${ex.max} reps · repos ${Math.floor(ex.repos / 60)} min${ex.repos % 60 ? ' ' + ex.repos % 60 : ''}</div></div></div>
   <h2>ALTERNATIVES 👎 TU N'AIMES PAS CET EXERCICE ?</h2>${listeAlternatives(id, db.encours ? (i => i < 0 ? null : i)(db.encours.ex.findIndex(e => e.id === id)) : null)}`);
 }
@@ -1549,8 +1549,8 @@ function vueProgres() {
     if (!ids.includes(state.exo)) state.exo = ids[0];
     const hh = historique(state.exo), vals = hh.map(x => best1rm(x.e)), rec = Math.max(0, ...vals);
     h += `<div class="card"><select data-a="exo" aria-label="Exercice">${ids.map(id => `<option value="${id}" ${id === state.exo ? 'selected' : ''}>${EX[id].nom}</option>`).join('')}</select>
-    <div style="margin-top:12px">${chart([{ col: '#b46cff', pts: hh.map(x => ({ x: x.date, y: best1rm(x.e) })) }, { col: '#7dd3fc', dash: 1, pts: hh.map(x => ({ x: x.date, y: chargeMax(x.e) })) }])}</div>
-    <div class="legend"><span><i style="background:#b46cff"></i>1RM estimé</span><span><i style="background:#7dd3fc"></i>Charge max</span></div>
+    <div style="margin-top:12px">${chart([{ col: '#ffffff', pts: hh.map(x => ({ x: x.date, y: best1rm(x.e) })) }, { col: '#7dd3fc', dash: 1, pts: hh.map(x => ({ x: x.date, y: chargeMax(x.e) })) }])}</div>
+    <div class="legend"><span><i style="background:#ffffff"></i>1RM estimé</span><span><i style="background:#7dd3fc"></i>Charge max</span></div>
     <div class="stat3"><div><b>${kg(rec)} kg</b><span class="small mute">Record 1RM</span></div><div><b>${kg(Math.max(0, ...hh.map(x => chargeMax(x.e))))} kg</b><span class="small mute">Charge max</span></div><div><b>${vals[0] ? '+' + Math.round((rec - vals[0]) / vals[0] * 100) + ' %' : '—'}</b><span class="small mute">Progrès</span></div></div>
     ${hh.length ? `<p class="small mute">Dernière séance : ${resume(hh[hh.length - 1].e)}</p>` : ''}</div>`;
     // volume hebdo
@@ -1591,7 +1591,7 @@ function vueReglages() {
   return `<div class="hello">Préférences</div><h1>Réglages</h1>
   <h2>MON PROFIL</h2><div class="card"><div class="row"><div class="sp"><div class="b">${esc(pf.prenom || 'Sans prénom')}</div><div class="small mute">${OBJECTIFS[pf.objectif][2]} ${OBJECTIFS[pf.objectif][0]} · ${NIVEAUX[pf.niveau][0]} · ${pf.materiel === 'maison' ? 'Maison' : 'Salle'}</div>
   ${pf.priorites.length ? `<div class="small mute">Priorités : ${pf.priorites.map(m => MUSCLES[m].replace(' (grand dorsal)', '')).join(', ')}</div>` : ''}${pf.zones.length ? `<div class="small mute">Zones sensibles : ${pf.zones.map(z => ZONES[z][0]).join(', ')}</div>` : ''}</div><button class="pill" data-a="profil">Modifier</button></div></div>
-  <h2>AMBIANCE</h2><div class="card"><button class="row" style="width:100%;text-align:left" data-a="fond"><span class="apercuFond" style="background:${(SCENES[db.ui.fond].ciel) || 'linear-gradient(135deg,#2a2440,#15121f)'}"></span><span class="sp"><b>Fond d'écran</b><span class="small mute" style="display:block">${SCENES[db.ui.fond].nom}</span></span><span class="mute">›</span></button></div>
+  <h2>AMBIANCE</h2><div class="card"><button class="row" style="width:100%;text-align:left" data-a="fond"><span class="apercuFond" style="background:${(SCENES[db.ui.fond].ciel) || 'linear-gradient(135deg,#2a2d35,#15171c)'}"></span><span class="sp"><b>Fond d'écran</b><span class="small mute" style="display:block">${SCENES[db.ui.fond].nom}</span></span><span class="mute">›</span></button></div>
   <h2>PROGRAMME</h2><div class="card"><div class="seg"><button data-a="prog" data-v="3" class="${r.n === 3 ? 'on' : ''}">3 séances</button><button data-a="prog" data-v="4" class="${r.n === 4 ? 'on' : ''}">4 séances</button></div>
   <p class="small mute" style="margin-top:0">${r.n === 3 ? 'Full body 3×/semaine : chaque muscle est travaillé 3 fois. Idéal pour progresser vite avec un emploi du temps chargé.' : 'Haut / Bas 4×/semaine : plus de volume par séance, chaque muscle est travaillé 2 fois par semaine.'}</p>
   ${PROGS[r.n].map(planSeance).map(p => `<details><summary>${p.nom}</summary><div class="list small">${p.ex.map(([id, n]) => `<div class="row"><button class="sp exo-lien" data-a="fiche" data-v="${id}">${esc(EX[id].nom)} <span class="mute">⇄</span></button><span class="mute">${n} × ${EX[id].min}–${EX[id].max}</span></div>`).join('')}</div></details>`).join('')}</div>
@@ -1617,7 +1617,7 @@ function vueReglages() {
   <input type="text" id="iaKey" placeholder="sk-ant-…" autocomplete="off" autocapitalize="off" spellcheck="false">
   <button class="btn" style="margin-top:10px" data-a="iaKeySave">Activer le coach</button>
   <p class="small mute">La clé reste uniquement sur ce téléphone et n'est envoyée qu'à Anthropic. Fixe une limite de dépenses dans la console par sécurité.</p>`}</div>
-  ${db.ia.key ? `<div class="card"><label class="row"><span class="sp">Conseil du coach IA après chaque série <span class="small mute" style="display:block">Environ 1 centime par série. Sans IA, l'app donne quand même un conseil.</span></span><input type="checkbox" data-a="iaSerie" ${db.ia.serie !== false ? 'checked' : ''} style="width:24px;height:24px;accent-color:#a855f7"></label></div>` : ''}
+  ${db.ia.key ? `<div class="card"><label class="row"><span class="sp">Conseil du coach IA après chaque série <span class="small mute" style="display:block">Environ 1 centime par série. Sans IA, l'app donne quand même un conseil.</span></span><input type="checkbox" data-a="iaSerie" ${db.ia.serie !== false ? 'checked' : ''} style="width:24px;height:24px;accent-color:#34c759"></label></div>` : ''}
   <h2>WIDGETS ÉCRAN D'ACCUEIL</h2><div class="card">
   ${apercuWidgets()}
   <p class="small mute" style="margin-top:0">Comme dans les apps de muscu : ta régularité, tes semaines d'affilée, tes records et ton objectif de la semaine sur l'écran d'accueil (et l'écran verrouillé).</p>
@@ -1629,7 +1629,7 @@ function vueReglages() {
   <li>Sur l'écran d'accueil : appui long › <b>Modifier › Ajouter un widget</b> › <b>Scriptable</b>, choisis une taille, puis touche le widget : <b>Script</b> = Muscu Widget, <b>Parameter</b> = <code>points</code>, <code>serie</code>, <code>semaine</code> ou <code>objectif</code>. Le grand format affiche tout.</li></ol></details>
   <button class="btn sec" style="margin-top:10px" data-a="copierScript">📋 Copier le script</button>
   <button class="btn" data-a="majWidgets">🔄 Mettre à jour les widgets</button>
-  <label class="row" style="margin-top:12px"><span class="sp">Mettre à jour après chaque séance <span class="small mute" style="display:block">Scriptable s'ouvre une seconde à la fin de la séance</span></span><input type="checkbox" data-a="widgetAuto" ${(db.widget || {}).auto ? 'checked' : ''} style="width:24px;height:24px;accent-color:#a855f7"></label>
+  <label class="row" style="margin-top:12px"><span class="sp">Mettre à jour après chaque séance <span class="small mute" style="display:block">Scriptable s'ouvre une seconde à la fin de la séance</span></span><input type="checkbox" data-a="widgetAuto" ${(db.widget || {}).auto ? 'checked' : ''} style="width:24px;height:24px;accent-color:#34c759"></label>
   ${(db.widget || {}).maj ? `<p class="small mute">Dernière mise à jour : ${relatif((db.widget || {}).maj)} à ${fmtHeure(db.widget.maj)}</p>` : ''}</div>
   <h2>APPLE SANTÉ</h2><div class="card"><p class="small mute" style="margin-top:0">Une web app ne peut pas accéder directement à Santé : on passe par l'app <b>Raccourcis</b> d'Apple. Crée ces 2 raccourcis une seule fois :</p>
   <details><summary>1. « ${RACC_LIRE} » (Santé → TMSC)</summary><ol class="small">
@@ -1642,11 +1642,11 @@ function vueReglages() {
   <li>Ajoute <b>Obtenir les nombres de l'entrée</b>, avec « Entrée du raccourci ».</li>
   <li>Ajoute <b>Enregistrer un échantillon de santé</b> : type <b>Poids</b>, valeur = <b>Nombres</b>, unité <b>kg</b>.</li>
   <li>Active l'option ci-dessous : chaque poids saisi dans TMSC sera ajouté à Santé.</li></ol></details>
-  <label class="row" style="margin-top:12px"><span class="sp">Envoyer mes pesées vers Santé</span><input type="checkbox" data-a="santeExport" ${db.sante.export ? 'checked' : ''} style="width:24px;height:24px;accent-color:#a855f7"></label></div>
+  <label class="row" style="margin-top:12px"><span class="sp">Envoyer mes pesées vers Santé</span><input type="checkbox" data-a="santeExport" ${db.sante.export ? 'checked' : ''} style="width:24px;height:24px;accent-color:#34c759"></label></div>
   <h2>SAUVEGARDE</h2><div class="card"><p class="small mute" style="margin-top:0">Tes données restent sur ton téléphone. Fais une sauvegarde de temps en temps.</p>
   <button class="btn sec" data-a="import">📥 Importer mes séances Basic-Fit / autre app</button>
   <button class="btn sec" data-a="export">Exporter mes données</button><label class="btn sec" style="margin-top:10px">Importer une sauvegarde<input type="file" accept="application/json,.json" data-a="import" hidden></label></div>
-  <div style="text-align:center;margin-top:28px;opacity:.7">${LOGO(40)}<div style="margin-top:8px">${WORDMARK(12, '#8f8a9c')}</div><p class="small mute" style="margin:6px 0 0">version ${VERSION}</p></div>
+  <div style="text-align:center;margin-top:28px;opacity:.7">${LOGO(40)}<div style="margin-top:8px">${WORDMARK(12, 'rgba(235,238,245,.62)')}</div><p class="small mute" style="margin:6px 0 0">version ${VERSION}</p></div>
   <h2>LE COACH</h2><div class="card small mute">Reste sur une charge jusqu'à faire le haut de la fourchette de reps sur toutes les séries, puis augmente. Deux séances ratées de suite → décharge de 10 %.</div>`;
 }
 
@@ -2083,14 +2083,14 @@ const SCENES = {
   desert: { nom: 'Désert et Voie lactée', g: 'Paysages', ciel: 'linear-gradient(180deg,#070920 0%,#141336 45%,#3a2448 70%,#1c1222 100%)', decor: 1 },
   espace: { nom: 'Espace et nébuleuse', g: 'Paysages', ciel: 'linear-gradient(180deg,#04030c 0%,#0b0a1e 60%,#08061a 100%)', decor: 1 },
   japon: { nom: 'Coucher de soleil au Japon', g: 'Paysages', ciel: 'linear-gradient(180deg,#2c1f4f 0%,#7a3a78 32%,#e57f70 55%,#ffc08a 65%,#3a2240 67%)', decor: 1, dens: 26000 },
-  pluie: { nom: 'Pluie douce', ciel: 'linear-gradient(180deg,#221a3f 0%,#171330 38%,#0f0c1f 70%,#0a0914 100%)', c: ['#4c2a8a', '#2b3a8a', '#7a3fb8'], lune: 'rgba(196,160,255,.32)', vitres: 1, dens: 7000 },
+  pluie: { nom: 'Pluie douce', ciel: 'linear-gradient(180deg,#1f2531 0%,#171b25 38%,#10131a 70%,#0a0b0f 100%)', c: ['#33405a', '#2b3a4a', '#4a5468'], lune: 'rgba(210,220,240,.25)', vitres: 1, dens: 7000 },
   orage: { nom: 'Orage lointain', ciel: 'linear-gradient(180deg,#1b1d33 0%,#14152a 45%,#0b0b16 100%)', c: ['#3a3f7a', '#272b5c', '#5b4a9a'], lune: 'rgba(150,170,255,.18)', vitres: 1, dens: 5000 },
   neige: { nom: 'Neige', ciel: 'linear-gradient(180deg,#1d2546 0%,#161c38 45%,#0d1124 100%)', c: ['#2d4a8a', '#3a3a8a', '#6a5ab8'], lune: 'rgba(190,210,255,.28)', dens: 9000 },
   etoiles: { nom: 'Nuit étoilée', ciel: 'linear-gradient(180deg,#0f1030 0%,#14113a 50%,#0a0918 100%)', c: ['#3b2a8a', '#1f2f6a', '#5a2f8a'], lune: 'rgba(220,210,255,.25)', dens: 2500 },
   aurore: { nom: 'Aurore boréale', ciel: 'linear-gradient(180deg,#081a24 0%,#0c1630 50%,#080b18 100%)', c: ['#1d5a6a', '#2b2f7a', '#4a2a7a'], lune: 'rgba(120,255,210,.12)', dens: 3000 },
   lucioles: { nom: 'Lucioles', ciel: 'linear-gradient(180deg,#141a2a 0%,#10192a 45%,#0a0f14 100%)', c: ['#2a4a3a', '#2a2f5a', '#4a3a6a'], lune: 'rgba(255,230,150,.14)', dens: 22000 },
   sakura: { nom: 'Sakura', ciel: 'linear-gradient(180deg,#3a1f3f 0%,#2a1736 45%,#140c1c 100%)', c: ['#8a3a6a', '#5a2a7a', '#b8577a'], lune: 'rgba(255,180,220,.3)', dens: 16000 },
-  calme: { nom: 'Calme (fixe)', ciel: 'linear-gradient(180deg,#221a3f 0%,#171330 45%,#0a0914 100%)', c: ['#4c2a8a', '#2b3a8a', '#7a3fb8'], lune: 'rgba(196,160,255,.3)', fixe: 1 },
+  calme: { nom: 'Calme (fixe)', ciel: 'linear-gradient(180deg,#1f2531 0%,#171b25 45%,#0a0b0f 100%)', c: ['#33405a', '#2b3a4a', '#4a5468'], lune: 'rgba(210,220,240,.25)', fixe: 1 },
   image: { nom: 'Mon image', perso: 'image' },
   video: { nom: 'Ma vidéo', perso: 'video' },
 };
@@ -2130,7 +2130,7 @@ const Fond = {
   async appliquer() {
     const s = this.sc, base = s.perso ? SCENES.pluie : s, st = this.bg.style;
     st.background = base.ciel;
-    const cc = base.c || ['#4c2a8a', '#2b3a8a', '#7a3fb8'];
+    const cc = base.c || ['#33405a', '#2b3a4a', '#4a5468'];
     st.setProperty('--c1', cc[0]); st.setProperty('--c2', cc[1]); st.setProperty('--c3', cc[2]); st.setProperty('--lune', base.lune || 'transparent');
     st.setProperty('--sombre', s.perso ? db.ui.sombre : db.ui.sombre * 0.6);
     this.bg.classList.toggle('perso', !!s.perso);
@@ -2194,7 +2194,7 @@ const Fond = {
     const plans = a === 'ville' ? [[.1, .6], [.18, 1], [.3, 1.5]] : [[.12, .6], [.22, 1], [.38, 1.6]];
     x.lineCap = 'round';
     for (let c = 0; c < 3; c++) {
-      x.strokeStyle = a === 'ville' ? `rgba(230,200,255,${plans[c][0]})` : `rgba(218,206,255,${plans[c][0]})`; x.lineWidth = plans[c][1]; x.beginPath();
+      x.strokeStyle = a === 'ville' ? `rgba(230,200,255,${plans[c][0]})` : `rgba(222,230,242,${plans[c][0]})`; x.lineWidth = plans[c][1]; x.beginPath();
       for (const d of this.p) {
         if (d.c !== c) continue;
         x.moveTo(d.x, d.y); x.lineTo(d.x + d.l * vent, d.y + d.l);
@@ -2212,14 +2212,14 @@ const Fond = {
       const gx = rnd(0, W), gy = rnd(0, H), r = 1.2 + Math.random() ** 3 * 6, ry = r * rnd(1.05, 1.35);
       // corps de la goutte (léger assombrissement, comme une lentille)
       let g = x.createRadialGradient(gx, gy + r * .2, 0, gx, gy, r);
-      g.addColorStop(0, 'rgba(20,14,40,.05)'); g.addColorStop(.75, 'rgba(20,14,40,.18)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+      g.addColorStop(0, 'rgba(14,16,22,.05)'); g.addColorStop(.75, 'rgba(14,16,22,.18)'); g.addColorStop(1, 'rgba(255,255,255,0)');
       x.fillStyle = g; x.beginPath(); x.ellipse(gx, gy, r, ry, 0, 0, 7); x.fill();
       // reflet
       g = x.createRadialGradient(gx - r * .35, gy - ry * .4, 0, gx - r * .35, gy - ry * .4, r * .6);
       g.addColorStop(0, 'rgba(255,255,255,.75)'); g.addColorStop(1, 'rgba(255,255,255,0)');
       x.fillStyle = g; x.beginPath(); x.ellipse(gx - r * .35, gy - ry * .4, r * .6, r * .6, 0, 0, 7); x.fill();
       // liseré bas
-      x.strokeStyle = 'rgba(220,205,255,.22)'; x.lineWidth = .6; x.beginPath(); x.ellipse(gx, gy, r * .92, ry * .92, 0, .2, Math.PI - .2); x.stroke();
+      x.strokeStyle = 'rgba(225,232,245,.22)'; x.lineWidth = .6; x.beginPath(); x.ellipse(gx, gy, r * .92, ry * .92, 0, .2, Math.PI - .2); x.stroke();
     }
   },
   boucle() {
@@ -2363,7 +2363,7 @@ function miniature(k) { // aperçu du paysage, calculé une fois
 }
 function modalFond() {
   const u = db.ui, tuile = ([k, s]) => {
-    const fondT = s.perso ? 'linear-gradient(135deg,#2a2440,#15121f)' : (s.decor ? `url(${miniature(k)}) center/cover, ${s.ciel}` : s.ciel);
+    const fondT = s.perso ? 'linear-gradient(135deg,#2a2d35,#15171c)' : (s.decor ? `url(${miniature(k)}) center/cover, ${s.ciel}` : s.ciel);
     return `<button class="tuile ${u.fond === k ? 'on' : ''}" data-a="fondSet" data-v="${k}" style="background:${fondT}">${s.decor ? '' : `<span class="tv tv-${k}"></span>`}<b>${s.nom}</b>${s.perso ? `<span class="small mute">${s.perso === 'image' ? 'Photo de ta galerie' : 'Vidéo en boucle'}</span>` : ''}</button>`;
   };
   const groupe = g => Object.entries(SCENES).filter(([, s]) => (s.g || (s.perso ? 'Perso' : 'Ambiances')) === g);
@@ -2373,9 +2373,9 @@ function modalFond() {
   <h2>TES FONDS (IMAGE, FILM, VIDÉO…)</h2><div class="tuiles">${groupe('Perso').map(tuile).join('')}</div>
   <input type="file" id="fondFichier" accept="image/*,video/*" hidden data-a="fondFichier">
   ${SCENES[u.fond].perso ? `<button class="btn sec" style="margin-top:12px" data-a="fondChoisir" data-v="${SCENES[u.fond].perso}">Changer ${SCENES[u.fond].perso === 'image' ? "d'image" : 'de vidéo'}</button>
-  <label class="row" style="margin-top:12px"><span class="sp">Ajouter la pluie par-dessus</span><input type="checkbox" data-a="pluieSur" ${u.pluieSur ? 'checked' : ''} style="width:24px;height:24px;accent-color:#a855f7"></label>` : ''}
+  <label class="row" style="margin-top:12px"><span class="sp">Ajouter la pluie par-dessus</span><input type="checkbox" data-a="pluieSur" ${u.pluieSur ? 'checked' : ''} style="width:24px;height:24px;accent-color:#34c759"></label>` : ''}
   ${!SCENES[u.fond].fixe && !(SCENES[u.fond].perso && !u.pluieSur) ? `<label class="small mute" style="display:block;margin-top:14px" for="fInt">Intensité de l'animation</label><input type="range" id="fInt" min="0.3" max="2" step="0.1" value="${u.intensite}" data-a="fondInt">` : ''}
-  <label class="row" style="margin-top:12px"><span class="sp">Mode éco batterie <span class="small mute" style="display:block">30 images/s au lieu de la fluidité maximale</span></span><input type="checkbox" data-a="fondEco" ${u.eco ? 'checked' : ''} style="width:24px;height:24px;accent-color:#a855f7"></label>
+  <label class="row" style="margin-top:12px"><span class="sp">Mode éco batterie <span class="small mute" style="display:block">30 images/s au lieu de la fluidité maximale</span></span><input type="checkbox" data-a="fondEco" ${u.eco ? 'checked' : ''} style="width:24px;height:24px;accent-color:#34c759"></label>
   <label class="small mute" style="display:block;margin-top:10px" for="fSom">Assombrir (lisibilité)</label><input type="range" id="fSom" min="0" max="0.85" step="0.05" value="${u.sombre}" data-a="fondSombre">
   <p class="small mute">Astuce : une vidéo courte (10–30 s) et légère tourne mieux. Elle reste sur ton téléphone.</p>`);
 }
