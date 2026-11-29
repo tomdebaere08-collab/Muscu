@@ -1,6 +1,6 @@
 'use strict';
 {
-const VERSION = '19 (verre liquide)';
+const VERSION = '20 (clair / sombre)';
 // ============================================================
 //  Données de base : muscles, exercices, programmes
 // ============================================================
@@ -142,7 +142,7 @@ function load() {
   d.encours = d.encours || null;
   d.ia = d.ia || {};
   d.profil = Object.assign({ prenom: '', objectif: 'muscle', niveau: 'intermediaire', materiel: 'salle', priorites: [], zones: [], poidsCible: null, ok: false }, d.profil || {});
-  d.ui = Object.assign({ fond: 'pluie', intensite: 1, sombre: 0.35, pluieSur: false }, d.ui || {});
+  d.ui = Object.assign({ fond: 'pluie', intensite: 1, sombre: 0.35, pluieSur: false, theme: 'auto' }, d.ui || {});
   if (d.ui.pluie === false && !d.ui.migre) { d.ui.fond = 'calme'; } d.ui.migre = 1;
   d.sante = d.sante || {};
   d.chat = d.chat || { msgs: [], contexte: null };
@@ -336,7 +336,9 @@ function conseils(now = Date.now()) {
 // ============================================================
 //  Carte anatomique (SVG, repère 200 × 440 ; on dessine la moitié gauche puis on la retourne)
 // ============================================================
-const BASE = '#3a3d46';
+let BASE = '#3a3d46';
+const clair = () => document.documentElement.dataset.theme === 'light';
+const encre = () => clair() ? '#1b1e24' : '#ffffff';
 // Silhouette organique (moitié gauche, bras légèrement écartés)
 const OUT = 'M100,46 C96,46 92,47 91,48 L90,56 C84,61 76,63 68,65 C57,66 49,76 49,90 C49,100 51,106 53,110 C48,120 44,132 43,146 C37,162 32,184 30,208 C28,214 27,222 28,230 C30,236 36,236 38,230 C40,222 40,214 41,208 C45,190 51,172 55,156 C59,140 63,124 66,108 C69,128 72,150 74,170 C73,180 72,188 70,196 C64,214 62,240 64,268 C65,284 68,296 70,310 C67,338 69,370 76,396 C73,404 72,414 76,420 L88,420 C91,414 90,404 87,396 C90,370 91,342 89,314 C92,290 96,262 98,236 L100,230 Z';
 const rr = (x, y, w, h, r = 3) => `M${x + r},${y} L${x + w - r},${y} Q${x + w},${y} ${x + w},${y + r} L${x + w},${y + h - r} Q${x + w},${y + h} ${x + w - r},${y + h} L${x + r},${y + h} Q${x},${y + h} ${x},${y + h - r} L${x},${y + r} Q${x},${y} ${x + r},${y} Z`;
@@ -402,7 +404,7 @@ function corpsSVG(face, couleurs, label, interactif = true) {
   return `<div><svg viewBox="22 2 156 424" role="img" aria-label="${label}">
   <defs><filter id="g${id}" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="2.6" result="b"/><feColorMatrix in="b" type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 .85 0" result="c"/><feMerge><feMergeNode in="c"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
   <linearGradient id="s${id}" x1="0" y1="0" x2="0.35" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".22"/><stop offset=".45" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".28"/></linearGradient>
-  <radialGradient id="h${id}" cx=".5" cy=".35" r=".6"><stop offset="0" stop-color="#3a3550"/><stop offset="1" stop-color="#1c1928"/></radialGradient></defs>
+  <radialGradient id="h${id}" cx=".5" cy=".35" r=".6"><stop offset="0" stop-color="${clair() ? '#e4e7ec' : '#3d414b'}"/><stop offset="1" stop-color="${clair() ? '#c3c8d0' : '#1d1f25'}"/></radialGradient></defs>
   <g class="sil"><ellipse cx="100" cy="27" rx="14" ry="18" fill="url(#h${id})"/><path d="${OUT}"/><path d="${OUT}" transform="matrix(-1 0 0 1 200 0)"/></g>
   <g>${moitie}</g><g transform="matrix(-1 0 0 1 200 0)">${moitie}</g></svg>${label ? `<div class="lab">${label}</div>` : ''}</div>`;
 }
@@ -410,7 +412,7 @@ function couleursCorps(mode) {
   const c = {};
   if (mode === 'series') {
     const v = seriesParMuscle();
-    M.forEach(m => { const n = v[m] || 0; c[m] = n ? `rgba(255,255,255,${(0.35 + 0.65 * Math.min(1, n / 16)).toFixed(2)})` : BASE; });
+    M.forEach(m => { const n = v[m] || 0; c[m] = n ? `rgba(${clair() ? '27,30,36' : '255,255,255'},${(0.35 + 0.65 * Math.min(1, n / 16)).toFixed(2)})` : BASE; });
   } else {
     const f = fatigue();
     M.forEach(m => c[m] = STATUTS[statut(f[m] || 0)][1]);
@@ -436,7 +438,7 @@ const IC = {
   battery: '<rect x="2" y="7" width="17" height="10" rx="2"/><path d="M22 11v2M6 10v4M10 10v4"/>',
   scale: '<rect x="3" y="3" width="18" height="18" rx="4"/><path d="M8 9a5 5 0 0 1 8 0l-3 3"/>',
 };
-const icone = (n, col) => `<svg viewBox="0 0 24 24" stroke="${col}">${IC[n] || IC.spark}</svg>`;
+const icone = (n, col) => `<svg viewBox="0 0 24 24" stroke="${col === '#ffffff' ? encre() : col}">${IC[n] || IC.spark}</svg>`;
 
 // ============================================================
 //  Graphique ligne (SVG)
@@ -452,9 +454,9 @@ function chart(series, h = 170) {
   let g = '';
   for (let i = 0; i <= 3; i++) {
     const v = y0 + (y1 - y0) * i / 3, yy = Y(v);
-    g += `<line x1="${L}" x2="${W - R}" y1="${yy}" y2="${yy}" stroke="#2a2a2e"/><text x="${L - 4}" y="${yy + 3}" fill="#9a9aa3" font-size="9" text-anchor="end">${Math.round(v)}</text>`;
+    g += `<line x1="${L}" x2="${W - R}" y1="${yy}" y2="${yy}" stroke="rgba(128,128,128,.22)"/><text x="${L - 4}" y="${yy + 3}" fill="#8a8f99" font-size="9" text-anchor="end">${Math.round(v)}</text>`;
   }
-  g += `<text x="${L}" y="${H - 6}" fill="#9a9aa3" font-size="9">${fmtDate(x0, { day: 'numeric', month: 'short' })}</text><text x="${W - R}" y="${H - 6}" fill="#9a9aa3" font-size="9" text-anchor="end">${fmtDate(x1, { day: 'numeric', month: 'short' })}</text>`;
+  g += `<text x="${L}" y="${H - 6}" fill="#8a8f99" font-size="9">${fmtDate(x0, { day: 'numeric', month: 'short' })}</text><text x="${W - R}" y="${H - 6}" fill="#8a8f99" font-size="9" text-anchor="end">${fmtDate(x1, { day: 'numeric', month: 'short' })}</text>`;
   for (const s of series) {
     if (!s.pts.length) continue;
     g += `<polyline fill="none" stroke="${s.col}" stroke-width="2.2" stroke-linejoin="round" ${s.dash ? 'stroke-dasharray="4 3"' : ''} points="${s.pts.map(p => `${X(p.x).toFixed(1)},${Y(p.y).toFixed(1)}`).join(' ')}"/>`;
@@ -720,6 +722,17 @@ function render() {
   renderMini(); renderRepos();
 }
 
+// ---------- Thème clair / sombre ----------
+const mqSombre = matchMedia('(prefers-color-scheme: dark)');
+function appliquerTheme(redessiner) {
+  const t = db.ui.theme || 'auto', sombre = t === 'sombre' || (t === 'auto' && mqSombre.matches);
+  document.documentElement.dataset.theme = sombre ? 'dark' : 'light';
+  BASE = sombre ? '#3a3d46' : '#c6cad2'; STATUTS.pret[1] = BASE;
+  const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = sombre ? '#0b0c10' : '#eef1f5';
+  if (redessiner) { if (typeof Fond !== 'undefined' && Fond.bg) Fond.appliquer(); render(); }
+}
+mqSombre.addEventListener && mqSombre.addEventListener('change', () => { if ((db.ui.theme || 'auto') === 'auto') appliquerTheme(true); });
+
 // ---------- Identité TMSC ----------
 // Symbole : un « T » dont le pied monte en chevrons, comme des paliers de progression
 const GLYPHE = `<rect x="12" y="13" width="40" height="10" rx="2.5"/><path d="M26 23h12v9.5l-6-5-6 5z"/><path d="M26 36.5l6-5 6 5v5.5l-6-5-6 5z"/><path d="M26 46l6-5 6 5v5.5l-6-5-6 5z"/>`;
@@ -737,7 +750,7 @@ const LETTRES = {
   S: 'M20 0H4a4 4 0 0 0-4 4v6.5a4 4 0 0 0 4 4h11V19H0v5h16a4 4 0 0 0 4-4v-6.5a4 4 0 0 0-4-4H5V5h15z',
   C: 'M20 0H4a4 4 0 0 0-4 4v16a4 4 0 0 0 4 4h16v-5H5V5h15z',
 };
-const WORDMARK = (h = 16, coul = '#f5f6f8') => `<svg class="wordmark" height="${h}" viewBox="0 0 98 24" role="img" aria-label="TMSC"><g fill="${coul}">${['T', 'M', 'S', 'C'].map((l, i) => `<path transform="translate(${i * 26} 0)" d="${LETTRES[l]}"/>`).join('')}</g></svg>`;
+const WORDMARK = (h = 16, coul = encre()) => `<svg class="wordmark" height="${h}" viewBox="0 0 98 24" role="img" aria-label="TMSC"><g fill="${coul}">${['T', 'M', 'S', 'C'].map((l, i) => `<path transform="translate(${i * 26} 0)" d="${LETTRES[l]}"/>`).join('')}</g></svg>`;
 
 // ---------- Écran d'accueil ----------
 const CITATIONS = ['La discipline bat la motivation.', 'Une série de plus que la dernière fois.', 'Le progrès, pas la perfection.', 'Tu ne regretteras jamais une séance faite.', 'Petits pas, gros résultats.', 'La régularité construit le physique.', 'Ton seul concurrent, c\'est toi d\'hier.'];
@@ -762,7 +775,7 @@ function vueAccueil() {
     ${enc ? '' : `<div class="row" style="gap:8px;margin-top:8px"><button class="btn sec" style="min-height:44px;flex:1" data-a="choisirSeance">Autre séance</button><button class="btn sec" style="min-height:44px;flex:1;margin:0" data-a="cible">Séance ciblée</button></div>`}
   </section>
   <section class="acc-stats">
-    <div class="stat"><svg viewBox="0 0 36 36" class="mini-ring"><circle cx="18" cy="18" r="${r}" fill="none" stroke="rgba(255,255,255,.16)" stroke-width="4"/><circle cx="18" cy="18" r="${r}" fill="none" stroke="url(#rg2)" stroke-width="4" stroke-linecap="round" stroke-dasharray="${(c * f).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 18 18)"/><defs><linearGradient id="rg2"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#cfd6e4"/></linearGradient></defs></svg><b>${st.sem}/${st.obj}</b><span>cette semaine</span></div>
+    <div class="stat"><svg viewBox="0 0 36 36" class="mini-ring"><circle cx="18" cy="18" r="${r}" fill="none" stroke="rgba(128,128,128,.25)" stroke-width="4"/><circle cx="18" cy="18" r="${r}" fill="none" stroke="url(#rg2)" stroke-width="4" stroke-linecap="round" stroke-dasharray="${(c * f).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 18 18)"/><defs><linearGradient id="rg2"><stop offset="0" stop-color="${encre()}"/><stop offset="1" stop-color="${clair() ? '#5a606c' : '#cfd6e4'}"/></linearGradient></defs></svg><b>${st.sem}/${st.obj}</b><span>cette semaine</span></div>
     <div class="stat"><b class="gros">${st.serie}</b><span>semaine${st.serie > 1 ? 's' : ''} d'affilée</span></div>
     <div class="stat"><b class="gros">${records30}</b><span>record${records30 > 1 ? 's' : ''} en 30 j</span></div>
   </section>
@@ -803,8 +816,8 @@ function conseilDuJour() {
 // ---------- Aperçu ----------
 function anneau(n, obj) {
   const r = 26, c = 2 * Math.PI * r, f = Math.min(1, n / obj);
-  return `<svg class="ring" viewBox="0 0 64 64"><defs><linearGradient id="rg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#cfd6e4"/></linearGradient></defs>
-  <circle cx="32" cy="32" r="${r}" fill="none" stroke="rgba(255,255,255,.16)" stroke-width="7"/><circle cx="32" cy="32" r="${r}" fill="none" stroke="url(#rg)" stroke-width="7" stroke-linecap="round" stroke-dasharray="${(c * f).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 32 32)"/>
+  return `<svg class="ring" viewBox="0 0 64 64"><defs><linearGradient id="rg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${encre()}"/><stop offset="1" stop-color="${clair() ? '#5a606c' : '#cfd6e4'}"/></linearGradient></defs>
+  <circle cx="32" cy="32" r="${r}" fill="none" stroke="rgba(128,128,128,.25)" stroke-width="7"/><circle cx="32" cy="32" r="${r}" fill="none" stroke="url(#rg)" stroke-width="7" stroke-linecap="round" stroke-dasharray="${(c * f).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 32 32)"/>
   <text x="32" y="37" text-anchor="middle" fill="#f4f2f8" font-size="15" font-weight="800">${n}/${obj}</text></svg>`;
 }
 function vueApercu() {
@@ -909,7 +922,7 @@ function ficheMuscle(m) {
   state.muscle = m; render();
   const f = fatigue()[m] || 0, st = statut(f), v = seriesParMuscle()[m] || 0, d = dernierParMuscle()[m];
   const exs = LIB.filter(e => e.p.includes(m));
-  const c = {}; c[m] = '#ffffff';
+  const c = {}; c[m] = encre();
   modal(`<div class="row"><div class="sp"><div class="kicker">MUSCLE</div><div class="big">${MUSCLES[m]}</div></div><button class="pill" data-a="fermerModal">Fermer</button></div>
   <div class="bodies" style="max-width:260px;margin:12px auto">${corpsSVG(true, c, 'Face', false)}${corpsSVG(false, c, 'Dos', false)}</div>
   <div class="stat3"><div><b style="color:${st === 'pret' ? 'var(--ink)' : STATUTS[st][1]}">${STATUTS[st][0]}</b><span class="small mute">État</span></div><div><b>${kg(v)}</b><span class="small mute">Séries 7 j</span></div><div><b>${d ? relatif(d) : '—'}</b><span class="small mute">Dernière fois</span></div></div>
@@ -920,7 +933,7 @@ function ficheMuscle(m) {
 // ---------- Séance ciblée ----------
 function modalCible() {
   state.cible = state.cible || [];
-  const c = {}; state.cible.forEach(m => c[m] = '#ffffff');
+  const c = {}; state.cible.forEach(m => c[m] = encre());
   const face = state.cibleFace !== false;
   const liste = M.filter(m => ANAT[face ? 'face' : 'dos'].some(z => z[0] === m));
   modal(`<div class="row"><div class="sp"><div class="kicker">SÉANCE CIBLÉE</div><div class="big">Muscles visés</div></div><button class="pill" data-a="fermerModal">Fermer</button></div>
@@ -1191,7 +1204,7 @@ function apercuWidgets() {
   <div class="wid"><div class="wdots">${pts}</div></div>
   <div class="wid"><span class="wpt">●</span><b class="wbig">${s.serie}</b><span>semaine${s.serie > 1 ? 's' : ''} d'affilée</span></div>
   <div class="wid"><b>${s.sem} séance${s.sem > 1 ? 's' : ''}</b><span>cette semaine 🗓️</span><b style="margin-top:6px">${s.records} nouveau${s.records > 1 ? 'x' : ''}</b><span>record${s.records > 1 ? 's' : ''} 🏆</span></div>
-  <div class="wid" style="align-items:center"><svg viewBox="0 0 100 56" style="width:84%"><path d="M8 52 A42 42 0 0 1 92 52" fill="none" stroke="rgba(255,255,255,.16)" stroke-width="9" stroke-linecap="round"/><path d="M8 52 A42 42 0 0 1 92 52" fill="none" stroke="#f4f2f8" stroke-width="9" stroke-linecap="round" stroke-dasharray="${(f * L * 1.05).toFixed(1)} 400"/></svg><b class="wbig" style="font-size:26px">${s.sem}<small>/${s.obj}</small></b><span>séances</span></div></div>
+  <div class="wid" style="align-items:center"><svg viewBox="0 0 100 56" style="width:84%"><path d="M8 52 A42 42 0 0 1 92 52" fill="none" stroke="rgba(128,128,128,.25)" stroke-width="9" stroke-linecap="round"/><path d="M8 52 A42 42 0 0 1 92 52" fill="none" stroke="${encre()}" stroke-width="9" stroke-linecap="round" stroke-dasharray="${(f * L * 1.05).toFixed(1)} 400"/></svg><b class="wbig" style="font-size:26px">${s.sem}<small>/${s.obj}</small></b><span>séances</span></div></div>
   <p class="small mute" style="text-align:center;margin:6px 0 10px">Aperçu de tes widgets : points, série, semaine, objectif</p>`;
 }
 let scriptWidget = null;
@@ -1464,7 +1477,7 @@ function modalAlternatives(i) {
 function ficheExo(id) {
   const ex = EX[id]; if (!ex) return;
   const v = (db.videos || {})[id], c = {};
-  ex.s.forEach(m => c[m] = '#9aa3b5'); ex.p.forEach(m => c[m] = '#ffffff');
+  ex.s.forEach(m => c[m] = '#9aa3b5'); ex.p.forEach(m => c[m] = encre());
   const tech = TECH[id];
   const lecteur = v ? `<div class="video ${v.court ? 'vert' : ''}"><iframe src="https://www.youtube-nocookie.com/embed/${v.id}?playsinline=1&rel=0&modestbranding=1${v.debut ? '&start=' + v.debut : ''}" title="Démonstration ${esc(ex.nom)}" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen loading="lazy"></iframe></div>
     <button class="pill" style="margin-top:8px" data-a="videoSuppr" data-v="${id}">Changer de vidéo</button>` :
@@ -1475,7 +1488,7 @@ function ficheExo(id) {
   <div style="margin-top:12px">${lecteur}</div>
   ${tech ? `<h2>TECHNIQUE</h2><ol style="margin:0;padding-left:20px">${tech[1].map(t => `<li style="margin:6px 0">${t}</li>`).join('')}</ol>` : ''}
   <h2>MUSCLES</h2><div class="row" style="align-items:center;gap:12px"><div class="bodies" style="width:150px;flex:none">${corpsSVG(true, c, '', false)}${corpsSVG(false, c, '', false)}</div>
-  <div class="small"><div><span style="color:#ffffff">●</span> Principaux : ${ex.p.map(m => MUSCLES[m]).join(', ') || '—'}</div>${ex.s.length ? `<div style="margin-top:4px"><span style="color:#9aa3b5">●</span> Secondaires : ${ex.s.map(m => MUSCLES[m]).join(', ')}</div>` : ''}
+  <div class="small"><div><span style="color:${encre()}">●</span> Principaux : ${ex.p.map(m => MUSCLES[m]).join(', ') || '—'}</div>${ex.s.length ? `<div style="margin-top:4px"><span style="color:#9aa3b5">●</span> Secondaires : ${ex.s.map(m => MUSCLES[m]).join(', ')}</div>` : ''}
   <div class="mute" style="margin-top:8px">${ex.min}–${ex.max} reps · repos ${Math.floor(ex.repos / 60)} min${ex.repos % 60 ? ' ' + ex.repos % 60 : ''}</div></div></div>
   <h2>ALTERNATIVES 👎 TU N'AIMES PAS CET EXERCICE ?</h2>${listeAlternatives(id, db.encours ? (i => i < 0 ? null : i)(db.encours.ex.findIndex(e => e.id === id)) : null)}`);
 }
@@ -1549,8 +1562,8 @@ function vueProgres() {
     if (!ids.includes(state.exo)) state.exo = ids[0];
     const hh = historique(state.exo), vals = hh.map(x => best1rm(x.e)), rec = Math.max(0, ...vals);
     h += `<div class="card"><select data-a="exo" aria-label="Exercice">${ids.map(id => `<option value="${id}" ${id === state.exo ? 'selected' : ''}>${EX[id].nom}</option>`).join('')}</select>
-    <div style="margin-top:12px">${chart([{ col: '#ffffff', pts: hh.map(x => ({ x: x.date, y: best1rm(x.e) })) }, { col: '#7dd3fc', dash: 1, pts: hh.map(x => ({ x: x.date, y: chargeMax(x.e) })) }])}</div>
-    <div class="legend"><span><i style="background:#ffffff"></i>1RM estimé</span><span><i style="background:#7dd3fc"></i>Charge max</span></div>
+    <div style="margin-top:12px">${chart([{ col: encre(), pts: hh.map(x => ({ x: x.date, y: best1rm(x.e) })) }, { col: '#7dd3fc', dash: 1, pts: hh.map(x => ({ x: x.date, y: chargeMax(x.e) })) }])}</div>
+    <div class="legend"><span><i style="background:${encre()}"></i>1RM estimé</span><span><i style="background:#7dd3fc"></i>Charge max</span></div>
     <div class="stat3"><div><b>${kg(rec)} kg</b><span class="small mute">Record 1RM</span></div><div><b>${kg(Math.max(0, ...hh.map(x => chargeMax(x.e))))} kg</b><span class="small mute">Charge max</span></div><div><b>${vals[0] ? '+' + Math.round((rec - vals[0]) / vals[0] * 100) + ' %' : '—'}</b><span class="small mute">Progrès</span></div></div>
     ${hh.length ? `<p class="small mute">Dernière séance : ${resume(hh[hh.length - 1].e)}</p>` : ''}</div>`;
     // volume hebdo
@@ -1591,7 +1604,8 @@ function vueReglages() {
   return `<div class="hello">Préférences</div><h1>Réglages</h1>
   <h2>MON PROFIL</h2><div class="card"><div class="row"><div class="sp"><div class="b">${esc(pf.prenom || 'Sans prénom')}</div><div class="small mute">${OBJECTIFS[pf.objectif][2]} ${OBJECTIFS[pf.objectif][0]} · ${NIVEAUX[pf.niveau][0]} · ${pf.materiel === 'maison' ? 'Maison' : 'Salle'}</div>
   ${pf.priorites.length ? `<div class="small mute">Priorités : ${pf.priorites.map(m => MUSCLES[m].replace(' (grand dorsal)', '')).join(', ')}</div>` : ''}${pf.zones.length ? `<div class="small mute">Zones sensibles : ${pf.zones.map(z => ZONES[z][0]).join(', ')}</div>` : ''}</div><button class="pill" data-a="profil">Modifier</button></div></div>
-  <h2>AMBIANCE</h2><div class="card"><button class="row" style="width:100%;text-align:left" data-a="fond"><span class="apercuFond" style="background:${(SCENES[db.ui.fond].ciel) || 'linear-gradient(135deg,#2a2d35,#15171c)'}"></span><span class="sp"><b>Fond d'écran</b><span class="small mute" style="display:block">${SCENES[db.ui.fond].nom}</span></span><span class="mute">›</span></button></div>
+  <h2>AMBIANCE</h2><div class="card"><div class="small mute" style="margin-bottom:8px">Apparence</div>
+  <div class="seg">${[['auto', 'Automatique'], ['clair', 'Clair'], ['sombre', 'Sombre']].map(([v, n]) => `<button data-a="theme" data-v="${v}" class="${(db.ui.theme || 'auto') === v ? 'on' : ''}">${n}</button>`).join('')}</div><button class="row" style="width:100%;text-align:left" data-a="fond"><span class="apercuFond" style="background:${(SCENES[db.ui.fond].ciel) || 'linear-gradient(135deg,#2a2d35,#15171c)'}"></span><span class="sp"><b>Fond d'écran</b><span class="small mute" style="display:block">${SCENES[db.ui.fond].nom}</span></span><span class="mute">›</span></button></div>
   <h2>PROGRAMME</h2><div class="card"><div class="seg"><button data-a="prog" data-v="3" class="${r.n === 3 ? 'on' : ''}">3 séances</button><button data-a="prog" data-v="4" class="${r.n === 4 ? 'on' : ''}">4 séances</button></div>
   <p class="small mute" style="margin-top:0">${r.n === 3 ? 'Full body 3×/semaine : chaque muscle est travaillé 3 fois. Idéal pour progresser vite avec un emploi du temps chargé.' : 'Haut / Bas 4×/semaine : plus de volume par séance, chaque muscle est travaillé 2 fois par semaine.'}</p>
   ${PROGS[r.n].map(planSeance).map(p => `<details><summary>${p.nom}</summary><div class="list small">${p.ex.map(([id, n]) => `<div class="row"><button class="sp exo-lien" data-a="fiche" data-v="${id}">${esc(EX[id].nom)} <span class="mute">⇄</span></button><span class="mute">${n} × ${EX[id].min}–${EX[id].max}</span></div>`).join('')}</div></details>`).join('')}</div>
@@ -1646,7 +1660,7 @@ function vueReglages() {
   <h2>SAUVEGARDE</h2><div class="card"><p class="small mute" style="margin-top:0">Tes données restent sur ton téléphone. Fais une sauvegarde de temps en temps.</p>
   <button class="btn sec" data-a="import">📥 Importer mes séances Basic-Fit / autre app</button>
   <button class="btn sec" data-a="export">Exporter mes données</button><label class="btn sec" style="margin-top:10px">Importer une sauvegarde<input type="file" accept="application/json,.json" data-a="import" hidden></label></div>
-  <div style="text-align:center;margin-top:28px;opacity:.7">${LOGO(40)}<div style="margin-top:8px">${WORDMARK(12, 'rgba(235,238,245,.62)')}</div><p class="small mute" style="margin:6px 0 0">version ${VERSION}</p></div>
+  <div style="text-align:center;margin-top:28px;opacity:.7">${LOGO(40)}<div style="margin-top:8px">${WORDMARK(12, clair() ? 'rgba(27,30,36,.55)' : 'rgba(235,238,245,.62)')}</div><p class="small mute" style="margin:6px 0 0">version ${VERSION}</p></div>
   <h2>LE COACH</h2><div class="card small mute">Reste sur une charge jusqu'à faire le haut de la fourchette de reps sur toutes les séries, puis augmente. Deux séances ratées de suite → décharge de 10 %.</div>`;
 }
 
@@ -1801,6 +1815,7 @@ document.addEventListener('click', async ev => {
     }
     case 'profil': state.etape = 0; modalProfil(); break;
     case 'fond': modalFond(); break;
+    case 'theme': db.ui.theme = v; save(); appliquerTheme(true); break;
     case 'majWidgets': majWidgets(); break;
     case 'fiche': ficheExo(v); break;
     case 'altExo': modalAlternatives(i); break;
@@ -2083,14 +2098,14 @@ const SCENES = {
   desert: { nom: 'Désert et Voie lactée', g: 'Paysages', ciel: 'linear-gradient(180deg,#070920 0%,#141336 45%,#3a2448 70%,#1c1222 100%)', decor: 1 },
   espace: { nom: 'Espace et nébuleuse', g: 'Paysages', ciel: 'linear-gradient(180deg,#04030c 0%,#0b0a1e 60%,#08061a 100%)', decor: 1 },
   japon: { nom: 'Coucher de soleil au Japon', g: 'Paysages', ciel: 'linear-gradient(180deg,#2c1f4f 0%,#7a3a78 32%,#e57f70 55%,#ffc08a 65%,#3a2240 67%)', decor: 1, dens: 26000 },
-  pluie: { nom: 'Pluie douce', ciel: 'linear-gradient(180deg,#1f2531 0%,#171b25 38%,#10131a 70%,#0a0b0f 100%)', c: ['#33405a', '#2b3a4a', '#4a5468'], lune: 'rgba(210,220,240,.25)', vitres: 1, dens: 7000 },
+  pluie: { nom: 'Pluie douce', cielClair: 'linear-gradient(180deg,#eef2f7 0%,#e3e9f1 45%,#d3dbe7 100%)', ciel: 'linear-gradient(180deg,#1f2531 0%,#171b25 38%,#10131a 70%,#0a0b0f 100%)', c: ['#33405a', '#2b3a4a', '#4a5468'], lune: 'rgba(210,220,240,.25)', vitres: 1, dens: 7000 },
   orage: { nom: 'Orage lointain', ciel: 'linear-gradient(180deg,#1b1d33 0%,#14152a 45%,#0b0b16 100%)', c: ['#3a3f7a', '#272b5c', '#5b4a9a'], lune: 'rgba(150,170,255,.18)', vitres: 1, dens: 5000 },
-  neige: { nom: 'Neige', ciel: 'linear-gradient(180deg,#1d2546 0%,#161c38 45%,#0d1124 100%)', c: ['#2d4a8a', '#3a3a8a', '#6a5ab8'], lune: 'rgba(190,210,255,.28)', dens: 9000 },
+  neige: { nom: 'Neige', cielClair: 'linear-gradient(180deg,#dfe7f2 0%,#cfd9e8 50%,#b9c6da 100%)', ciel: 'linear-gradient(180deg,#1d2546 0%,#161c38 45%,#0d1124 100%)', c: ['#2d4a8a', '#3a3a8a', '#6a5ab8'], lune: 'rgba(190,210,255,.28)', dens: 9000 },
   etoiles: { nom: 'Nuit étoilée', ciel: 'linear-gradient(180deg,#0f1030 0%,#14113a 50%,#0a0918 100%)', c: ['#3b2a8a', '#1f2f6a', '#5a2f8a'], lune: 'rgba(220,210,255,.25)', dens: 2500 },
   aurore: { nom: 'Aurore boréale', ciel: 'linear-gradient(180deg,#081a24 0%,#0c1630 50%,#080b18 100%)', c: ['#1d5a6a', '#2b2f7a', '#4a2a7a'], lune: 'rgba(120,255,210,.12)', dens: 3000 },
   lucioles: { nom: 'Lucioles', ciel: 'linear-gradient(180deg,#141a2a 0%,#10192a 45%,#0a0f14 100%)', c: ['#2a4a3a', '#2a2f5a', '#4a3a6a'], lune: 'rgba(255,230,150,.14)', dens: 22000 },
   sakura: { nom: 'Sakura', ciel: 'linear-gradient(180deg,#3a1f3f 0%,#2a1736 45%,#140c1c 100%)', c: ['#8a3a6a', '#5a2a7a', '#b8577a'], lune: 'rgba(255,180,220,.3)', dens: 16000 },
-  calme: { nom: 'Calme (fixe)', ciel: 'linear-gradient(180deg,#1f2531 0%,#171b25 45%,#0a0b0f 100%)', c: ['#33405a', '#2b3a4a', '#4a5468'], lune: 'rgba(210,220,240,.25)', fixe: 1 },
+  calme: { nom: 'Calme (fixe)', cielClair: 'linear-gradient(180deg,#f1f4f8 0%,#e4e9f0 50%,#d6dde8 100%)', ciel: 'linear-gradient(180deg,#1f2531 0%,#171b25 45%,#0a0b0f 100%)', c: ['#33405a', '#2b3a4a', '#4a5468'], lune: 'rgba(210,220,240,.25)', fixe: 1 },
   image: { nom: 'Mon image', perso: 'image' },
   video: { nom: 'Ma vidéo', perso: 'video' },
 };
@@ -2129,8 +2144,9 @@ const Fond = {
   get dpr() { return Math.min(3, devicePixelRatio || 1); }, // résolution native de l'écran (Retina 3x)
   async appliquer() {
     const s = this.sc, base = s.perso ? SCENES.pluie : s, st = this.bg.style;
-    st.background = base.ciel;
-    const cc = base.c || ['#33405a', '#2b3a4a', '#4a5468'];
+    this.clair = clair() && !!base.cielClair;
+    st.background = this.clair ? base.cielClair : base.ciel;
+    const cc = this.clair ? ['#c9d4e6', '#d6dce8', '#e2e7f0'] : (base.c || ['#33405a', '#2b3a4a', '#4a5468']);
     st.setProperty('--c1', cc[0]); st.setProperty('--c2', cc[1]); st.setProperty('--c3', cc[2]); st.setProperty('--lune', base.lune || 'transparent');
     st.setProperty('--sombre', s.perso ? db.ui.sombre : db.ui.sombre * 0.6);
     this.bg.classList.toggle('perso', !!s.perso);
@@ -2194,7 +2210,7 @@ const Fond = {
     const plans = a === 'ville' ? [[.1, .6], [.18, 1], [.3, 1.5]] : [[.12, .6], [.22, 1], [.38, 1.6]];
     x.lineCap = 'round';
     for (let c = 0; c < 3; c++) {
-      x.strokeStyle = a === 'ville' ? `rgba(230,200,255,${plans[c][0]})` : `rgba(222,230,242,${plans[c][0]})`; x.lineWidth = plans[c][1]; x.beginPath();
+      x.strokeStyle = a === 'ville' ? `rgba(230,200,255,${plans[c][0]})` : this.clair ? `rgba(70,86,112,${plans[c][0] * 1.3})` : `rgba(222,230,242,${plans[c][0]})`; x.lineWidth = plans[c][1]; x.beginPath();
       for (const d of this.p) {
         if (d.c !== c) continue;
         x.moveTo(d.x, d.y); x.lineTo(d.x + d.l * vent, d.y + d.l);
@@ -2383,6 +2399,7 @@ function modalFond() {
 // ============================================================
 //  Démarrage
 // ============================================================
+appliquerTheme();
 if (db.encours) state.tab = 'seance';
 render();
 { // animation de lancement
